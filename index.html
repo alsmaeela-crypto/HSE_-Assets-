@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HSE Asset Inventory</title>
+<meta name="claude:search" content="A bilingual English and Arabic field inventory app for safety equipment and assets. Site safety crews log each item from a phone with department, category, quantity, serial number, condition, registration status, custodian and one photo per item, while HSE leads review a dashboard with KPIs, filters, CSV export and a ready-to-paste WhatsApp status summary. Looks like an industrial operations tool in navy, white and safety amber. Also known as an asset register, equipment count sheet or HSE stocktake form.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+tailwind.config={theme:{extend:{colors:{
+  bg:'var(--bg)',card:'var(--card)',ink:'var(--ink)',mute:'var(--mute)',line:'var(--line)',soft:'var(--soft)',
+  navy:'var(--navy)',navy2:'var(--navy2)',
+  ok:'var(--ok)',okbg:'var(--okbg)',warn:'var(--warn)',warnbg:'var(--warnbg)',amber:'var(--amber)',bad:'var(--bad)',badbg:'var(--badbg)',info:'var(--info)',infobg:'var(--infobg)'
+},fontFamily:{sans:['"IBM Plex Sans"','"IBM Plex Sans Arabic"','system-ui','sans-serif']}}}};
+</script>
+<style>
+:root{color-scheme:light;--bg:#eef2f6;--card:#fff;--ink:#0f1c2b;--mute:#566577;--line:#d3dbe4;--soft:#f5f7fa;--navy:#0f2a44;--navy2:#173a5c;--ok:#047857;--okbg:#e3f5ec;--warn:#9a4a00;--warnbg:#fff1d6;--amber:#f59e0b;--bad:#b91c1c;--badbg:#fde6e6;--info:#1d4f86;--infobg:#e4eefa}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0a141f;--card:#122131;--ink:#e7eef6;--mute:#9aabbe;--line:#26394e;--soft:#0f1b28;--navy:#08192a;--navy2:#123049;--ok:#4ade9b;--okbg:#0f3326;--warn:#fbbf5a;--warnbg:#3a2a0b;--bad:#f87171;--badbg:#3b1414;--info:#8cc1ff;--infobg:#132b46}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0a141f;--card:#122131;--ink:#e7eef6;--mute:#9aabbe;--line:#26394e;--soft:#0f1b28;--navy:#08192a;--navy2:#123049;--ok:#4ade9b;--okbg:#0f3326;--warn:#fbbf5a;--warnbg:#3a2a0b;--bad:#f87171;--badbg:#3b1414;--info:#8cc1ff;--infobg:#132b46}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+[dir=rtl] body{font-family:"IBM Plex Sans Arabic","IBM Plex Sans",system-ui,sans-serif}
+input,select,textarea{font-size:16px}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.noscroll::-webkit-scrollbar{display:none}.noscroll{scrollbar-width:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root">
+  <div style="background:#0f2a44;color:#fff;padding:14px 16px;font-weight:700;font-size:18px">HSE Asset Inventory</div>
+  <p id="boot" style="padding:24px 16px;color:var(--mute)">Loading the inventory app…</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://unpkg.com/lucide-react@0.454.0/dist/umd/lucide-react.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+if(!window.React||!window.ReactDOM||!window.htm||!window.supabase){
+  const b=document.getElementById('boot'); if(b) b.textContent='The app libraries could not load. Check your connection and reopen this page.';
+} else {
+const {useState,useEffect,useMemo,useRef,useCallback}=React;
+const h=React.createElement;
+const html=htm.bind(h);
+const LUC=window.LucideReact||{};
+function Ic({n,s=18,c=''}){const C=LUC[n];return C?h(C,{size:s,className:c,'aria-hidden':true,strokeWidth:2.1}):h('span',{className:c,style:{display:'inline-block',width:s,height:s}})}
+
+/* ---------- storage helpers ---------- */
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const SB_URL='https://hflxjaqspphzhydnfoug.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmbHhqYXFzcHBoemh5ZG5mb3VnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwNTEwNjEsImV4cCI6MjExMjYyNzA2MX0.P2ecbQ0sAD1hCuL3YYW7alSLIbvK3kY0CM5-eeeV4u8';
+const ADMIN_EMAIL='admin@hse-inventory.app';
+const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+const URLS={};let URLS_AT=0;
+
+/* ---------- i18n ---------- */
+const T={
+en:{
+  app:'HSE Asset Inventory',sub:'100% safety equipment & asset count',tabLog:'Log item',tabDash:'Dashboard',
+  live:'Signed in as HSE lead',local:'Submissions go straight to the HSE lead',connecting:'Connecting…',stale:'Couldn’t refresh — check your signal.',
+  leadLogin:'HSE lead login',loginTitle:'HSE lead login',loginBody:'Only the HSE lead can see the dashboard. Crews just use the Log item tab.',email:'Email',password:'Password',signIn:'Sign in',signOut:'Sign out',badLogin:'Wrong email or password.',refresh:'Refresh',
+  uploading:(a,b)=>`Uploading photos ${a}/${b}…`,offline:'No connection — your entry is still here. Try again when you have signal.',
+  dept:'Department / crew / site',deptPick:'Select department…',addDept:'+ Add new site or department',newDeptPh:'e.g. Rig 12 – Yard',add:'Add',cancel:'Cancel',
+  cat:'Item category',cats:{scba:'SCBA',ext:'Fire extinguisher',gas:'Gas detector',tool:'Safety tool / equipment',it:'Laptop / IT',other:'Other asset'},
+  quick:'Quick fill',name:'Item name',namePh:'e.g. Scott Air-Pak X3 SCBA',desc:'Description',descPh:'Model, size, capacity, colour…',
+  qty:'Quantity',qtyHint:'Every single item needs its own clear photo.',serial:'Serial number',serialPh:'Type serial(s), comma-separated',noSerial:'No serial',noSerialOn:'Marked as no serial number',
+  status:'Condition / usage',st:{inuse:'In use',notinuse:'Not in use',oos:'Out of service / damaged'},stShort:{inuse:'In use',notinuse:'Not in use',oos:'Out of service'},
+  reg:'Registration',rg:{unreg:'Unregistered / new to count',reg:'Already registered'},rgShort:{unreg:'Unregistered',reg:'Registered'},
+  cust:'Custodian / responsible person',custPh:'Full name',photos:'Item photos',takePhoto:'Take photo',gallery:'Choose photos',
+  photoMatch:(p,q)=>`${p} of ${q} photos`,photoOk:'Photo count matches quantity',photoMissing:n=>`${n} more photo${n>1?'s':''} needed — one clear photo per item`,photoExtra:'More photos than items — fine if they show different angles',
+  processing:'Processing…',notes:'Notes',notesPh:'Location, condition, remarks (optional)',
+  repeat:'Quick repeat',repeatHint:'Keep department, custodian, category & status for the next item',
+  submit:'Submit item',save:'Save changes',saving:'Saving…',required:'Required',waitPhotos:'Wait for photos to finish',
+  fixFields:'Fill in the highlighted fields',saved:'Item logged ✓',savedEdit:'Changes saved ✓',
+  missTitle:'Photos missing',missBody:(p,q)=>`You entered ${q} item(s) but attached ${p} photo(s). Management needs one clear photo per item.`,submitAnyway:'Submit anyway',addPhotos:'Add photos',
+  session:'Logged from this device today',editEntry:'Edit entry',
+  kEntries:'Logged entries',kItems:n=>`${n} physical items`,kUse:'In use vs not in use',kUnreg:'Unregistered assets found',kUnregSub:n=>`items across ${n} entries`,kPhoto:'Photo coverage',kPhotoSub:(c,t)=>`${c} of ${t} entries fully photographed`,
+  byDept:'By department',items:'items',unregS:'unreg.',missS:'need photos',
+  search:'Search name, serial, custodian, notes',allDept:'All departments',allCat:'All categories',allSt:'All statuses',allPh:'All photo states',phComplete:'Photos complete',phMissing:'Needs more photos',allReg:'All registration',
+  exportCsv:'Export CSV',copySum:'Copy summary',whatsapp:'Send via WhatsApp',showing:(n,t)=>`${n} of ${t} entries`,clear:'Clear filters',csvNote:'CSV exports the entries shown; the summary covers everything.',
+  view:'View',edit:'Edit',del:'Delete',delTitle:'Delete this entry?',delBody:'This removes the entry for everyone. It cannot be undone.',
+  deleted:'Entry deleted',copied:'Summary copied — paste into WhatsApp or email',csvDone:'CSV saved',csvCopied:'Download unavailable here — CSV copied to clipboard',copyFail:'Copy was blocked — select the text and copy it',
+  sampleNote:'Sample records are loaded so you can test the dashboard, photos and exports. Remove them before the real count.',removeSamples:'Remove sample records',sample:'Sample',
+  empty:'No entries yet. Log the first item from the Log item tab.',noMatch:'No entries match these filters.',
+  created:'Logged',updated:'Updated',photosN:n=>`${n} photo${n===1?'':'s'}`,close:'Close',copyBelow:'Copy the text below',
+  permErr:'Saving was refused. Ask the page owner for Contributor access.',quotaErr:'Storage is full — remove old entries or photos.',saveErr:'Could not save — check your signal and try again.',bigErr:'This entry is too large. Split it into smaller groups of items.',localFull:'This browser’s storage is full. Remove some entries.',
+  serialNone:'No serial',qtyS:'Qty',photoState:{ok:'Complete',partial:'Partial',none:'No photos'},
+  prev:'Previous photo',next:'Next photo',zoom:'Tap image to zoom',
+  csvHead:['Entry ID','Logged at','Department / Crew / Site','Category','Item name','Description','Quantity','Serial number','Condition / usage','Registration','Custodian','Photos attached','Photo status','Notes'],
+},
+ar:{
+  app:'جرد أصول ومعدات السلامة',sub:'جرد شامل 100% لمعدات السلامة والأصول',tabLog:'تسجيل صنف',tabDash:'لوحة المتابعة',
+  live:'مسجّل دخول كمسؤول السلامة',local:'الإدخالات تصل مباشرة لمسؤول السلامة',connecting:'جارٍ الاتصال…',stale:'تعذّر التحديث — تحقق من الشبكة.',
+  leadLogin:'دخول مسؤول السلامة',loginTitle:'دخول مسؤول السلامة',loginBody:'لوحة المتابعة لمسؤول السلامة فقط. الطواقم تستخدم تبويب تسجيل صنف فقط.',email:'البريد',password:'كلمة المرور',signIn:'دخول',signOut:'تسجيل خروج',badLogin:'البريد أو كلمة المرور غير صحيحة.',refresh:'تحديث',
+  uploading:(a,b)=>`جارٍ رفع الصور ${a}/${b}…`,offline:'لا يوجد اتصال — إدخالك محفوظ في الصفحة. أعد المحاولة عند توفر الشبكة.',
+  dept:'القسم / الطاقم / الموقع',deptPick:'اختر القسم…',addDept:'+ إضافة موقع أو قسم جديد',newDeptPh:'مثال: الحفارة 12 – الساحة',add:'إضافة',cancel:'إلغاء',
+  cat:'فئة الصنف',cats:{scba:'جهاز تنفس SCBA',ext:'طفاية حريق',gas:'كاشف غاز',tool:'أداة / معدة سلامة',it:'لابتوب / تقنية',other:'أصل آخر'},
+  quick:'تعبئة سريعة',name:'اسم الصنف',namePh:'مثال: جهاز تنفس Scott X3',desc:'الوصف',descPh:'الموديل، الحجم، السعة، اللون…',
+  qty:'الكمية',qtyHint:'كل قطعة تحتاج صورة واضحة خاصة بها.',serial:'الرقم التسلسلي',serialPh:'اكتب الرقم/الأرقام مفصولة بفواصل',noSerial:'بدون رقم',noSerialOn:'تم التحديد: بدون رقم تسلسلي',
+  status:'الحالة / الاستخدام',st:{inuse:'قيد الاستخدام',notinuse:'غير مستخدم',oos:'خارج الخدمة / تالف'},stShort:{inuse:'قيد الاستخدام',notinuse:'غير مستخدم',oos:'خارج الخدمة'},
+  reg:'حالة التسجيل',rg:{unreg:'غير مسجل / جديد في الجرد',reg:'مسجل مسبقاً'},rgShort:{unreg:'غير مسجل',reg:'مسجل'},
+  cust:'العهدة / الشخص المسؤول',custPh:'الاسم الكامل',photos:'صور الصنف',takePhoto:'التقاط صورة',gallery:'اختيار صور',
+  photoMatch:(p,q)=>`${p} من ${q} صور`,photoOk:'عدد الصور مطابق للكمية',photoMissing:n=>`مطلوب ${n} صورة إضافية — صورة واضحة لكل قطعة`,photoExtra:'الصور أكثر من الكمية — لا بأس إن كانت زوايا مختلفة',
+  processing:'جارٍ المعالجة…',notes:'ملاحظات',notesPh:'الموقع، الحالة، ملاحظات (اختياري)',
+  repeat:'تكرار سريع',repeatHint:'إبقاء القسم والعهدة والفئة والحالة للصنف التالي',
+  submit:'إرسال الصنف',save:'حفظ التعديلات',saving:'جارٍ الحفظ…',required:'مطلوب',waitPhotos:'انتظر اكتمال معالجة الصور',
+  fixFields:'أكمل الحقول المحددة',saved:'تم تسجيل الصنف ✓',savedEdit:'تم حفظ التعديلات ✓',
+  missTitle:'صور ناقصة',missBody:(p,q)=>`أدخلت ${q} قطعة وأرفقت ${p} صورة. الإدارة تحتاج صورة واضحة لكل قطعة.`,submitAnyway:'إرسال على أي حال',addPhotos:'إضافة صور',
+  session:'المسجّل من هذا الجهاز اليوم',editEntry:'تعديل السجل',
+  kEntries:'السجلات المدخلة',kItems:n=>`${n} قطعة فعلية`,kUse:'المستخدم مقابل غير المستخدم',kUnreg:'أصول غير مسجلة تم العثور عليها',kUnregSub:n=>`قطعة في ${n} سجلات`,kPhoto:'تغطية الصور',kPhotoSub:(c,t)=>`${c} من ${t} سجلات مصورة بالكامل`,
+  byDept:'حسب القسم',items:'قطعة',unregS:'غير مسجل',missS:'تحتاج صور',
+  search:'ابحث بالاسم، الرقم التسلسلي، العهدة، الملاحظات',allDept:'كل الأقسام',allCat:'كل الفئات',allSt:'كل الحالات',allPh:'كل حالات الصور',phComplete:'الصور مكتملة',phMissing:'تحتاج صوراً إضافية',allReg:'كل حالات التسجيل',
+  exportCsv:'تصدير CSV',copySum:'نسخ الملخص',whatsapp:'إرسال عبر واتساب',showing:(n,t)=>`${n} من ${t} سجلات`,clear:'مسح الفلاتر',csvNote:'ملف CSV يصدّر السجلات المعروضة؛ الملخص يشمل الكل.',
+  view:'عرض',edit:'تعديل',del:'حذف',delTitle:'حذف هذا السجل؟',delBody:'سيُحذف السجل للجميع ولا يمكن التراجع.',
+  deleted:'تم حذف السجل',copied:'تم نسخ الملخص — الصقه في واتساب أو البريد',csvDone:'تم حفظ ملف CSV',csvCopied:'التنزيل غير متاح هنا — تم نسخ CSV',copyFail:'تم منع النسخ — حدد النص وانسخه',
+  sampleNote:'تم تحميل سجلات تجريبية لاختبار اللوحة والصور والتصدير. احذفها قبل الجرد الفعلي.',removeSamples:'حذف السجلات التجريبية',sample:'تجريبي',
+  empty:'لا توجد سجلات بعد. سجّل أول صنف من تبويب تسجيل صنف.',noMatch:'لا توجد سجلات مطابقة للفلاتر.',
+  created:'سُجّل',updated:'عُدّل',photosN:n=>`${n} صور`,close:'إغلاق',copyBelow:'انسخ النص أدناه',
+  permErr:'تم رفض الحفظ. اطلب من مالك الصفحة صلاحية مساهم.',quotaErr:'المساحة ممتلئة — احذف سجلات أو صوراً قديمة.',saveErr:'تعذّر الحفظ — تحقق من الشبكة وأعد المحاولة.',bigErr:'السجل كبير جداً. قسّمه إلى مجموعات أصغر.',localFull:'مساحة المتصفح ممتلئة. احذف بعض السجلات.',
+  serialNone:'بدون رقم',qtyS:'الكمية',photoState:{ok:'مكتملة',partial:'جزئية',none:'بدون صور'},
+  prev:'الصورة السابقة',next:'الصورة التالية',zoom:'اضغط على الصورة للتكبير',
+  csvHead:['رقم السجل','تاريخ التسجيل','القسم / الطاقم / الموقع','الفئة','اسم الصنف','الوصف','الكمية','الرقم التسلسلي','الحالة / الاستخدام','حالة التسجيل','العهدة','عدد الصور','حالة الصور','ملاحظات'],
+}};
+
+const CATS=[{k:'scba',i:'Wind'},{k:'ext',i:'FireExtinguisher'},{k:'gas',i:'Gauge'},{k:'tool',i:'HardHat'},{k:'it',i:'Laptop'},{k:'other',i:'Package'}];
+const DEPTS=['Crew A - Field Ops','Crew B - Maintenance','Workshop','HSE Department','Warehouse / Stores'];
+const CHIPS=[
+  {cat:'scba',en:'SCBA Set',ar:'جهاز تنفس SCBA'},
+  {cat:'ext',en:'Fire Extinguisher – DCP 6 kg',ar:'طفاية بودرة 6 كجم'},
+  {cat:'ext',en:'Fire Extinguisher – CO2 5 kg',ar:'طفاية ثاني أكسيد الكربون 5 كجم'},
+  {cat:'gas',en:'Multi-Gas Detector',ar:'كاشف غازات متعدد'},
+  {cat:'gas',en:'H2S Single-Gas Detector',ar:'كاشف غاز H2S'},
+  {cat:'tool',en:'Full Body Harness',ar:'حزام أمان كامل'},
+  {cat:'tool',en:'Rescue Tripod & Winch',ar:'حامل إنقاذ ثلاثي مع ونش'},
+  {cat:'tool',en:'First Aid Kit',ar:'حقيبة إسعافات أولية'},
+  {cat:'tool',en:'Spill Kit',ar:'حقيبة احتواء الانسكاب'},
+  {cat:'it',en:'Laptop',ar:'لابتوب'},
+];
+const STATUS=['inuse','notinuse','oos'];
+const REG=['unreg','reg'];
+
+/* ---------- sample photos (drawn, clearly labelled) ---------- */
+const SVGC={};
+function sampleSrc(cat,n){
+  const k=cat+'-'+n; if(SVGC[k]) return SVGC[k];
+  const bg=['#dbe4ee','#e9e2d3','#dbe9e0','#e5dde9','#e9dddd'][n%5];
+  const art={
+    scba:'<rect x="150" y="70" width="100" height="190" rx="46" fill="#cf2e2a"/><rect x="150" y="70" width="100" height="42" rx="21" fill="#f1c232"/><rect x="186" y="38" width="28" height="36" fill="#444"/><path d="M200 258 q0 46 -64 52" stroke="#222" stroke-width="10" fill="none"/><circle cx="128" cy="300" r="24" fill="#2d2d2d"/><rect x="118" y="80" width="18" height="170" rx="6" fill="#333"/>',
+    ext:'<rect x="160" y="96" width="80" height="184" rx="30" fill="#cf2e2a"/><rect x="160" y="150" width="80" height="58" fill="#f5f5f5"/><rect x="172" y="168" width="56" height="8" fill="#999"/><rect x="186" y="60" width="28" height="40" fill="#333"/><path d="M214 66 h48 l22 -16" stroke="#222" stroke-width="9" fill="none"/><path d="M186 76 q-64 24 -42 124" stroke="#222" stroke-width="8" fill="none"/>',
+    gas:'<rect x="140" y="64" width="120" height="200" rx="20" fill="#f1c232"/><rect x="160" y="92" width="80" height="58" rx="6" fill="#1b3446"/><text x="200" y="130" font-size="24" fill="#7cf0b0" text-anchor="middle" font-family="monospace">20.9</text><circle cx="176" cy="196" r="14" fill="#333"/><circle cx="224" cy="196" r="14" fill="#333"/><rect x="170" y="232" width="60" height="12" rx="6" fill="#333"/>',
+    it:'<rect x="110" y="78" width="180" height="122" rx="8" fill="#29323d"/><rect x="122" y="90" width="156" height="98" fill="#5a8cb6"/><path d="M84 208 h232 l-20 30 h-192z" fill="#4a5563"/>',
+    tool:'<path d="M200 54 L122 290 M200 54 L278 290 M200 54 L200 296" stroke="#e07b10" stroke-width="12" stroke-linecap="round"/><circle cx="200" cy="54" r="18" fill="#333"/><rect x="184" y="150" width="32" height="42" rx="4" fill="#333"/><path d="M200 192 v60" stroke="#999" stroke-width="4"/>',
+    other:'<rect x="120" y="112" width="160" height="138" fill="#b9874f"/><path d="M120 112 l30 -40 h100 l30 40z" fill="#d6a56f"/><rect x="186" y="112" width="28" height="138" fill="#a0733f"/>'
+  };
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340"><rect width="400" height="340" fill="${bg}"/>${art[cat]||art.other}<rect y="304" width="400" height="36" fill="rgba(0,0,0,.6)"/><text x="14" y="328" font-size="17" fill="#fff" font-family="sans-serif">Sample photo ${n}</text></svg>`;
+  return SVGC[k]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}
+function photoSrc(p){
+  if(!p) return '';
+  if(p.preview) return p.preview;
+  if(p.path&&URLS[p.path]) return URLS[p.path];
+  if(p.sample) return sampleSrc(String(p.sample),Number(p.n)||1);
+  return '';
+}
+
+/* ---------- photo processing ---------- */
+async function toCanvas(src,max){
+  const url=URL.createObjectURL(src);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
+    const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+    const w=Math.max(1,Math.round(img.naturalWidth*sc)),hh=Math.max(1,Math.round(img.naturalHeight*sc));
+    const cv=document.createElement('canvas');cv.width=w;cv.height=hh;
+    const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,hh);g.drawImage(img,0,0,w,hh);
+    return cv;
+  }finally{URL.revokeObjectURL(url)}
+}
+async function processPhoto(file){
+  const cv=await toCanvas(file,1280);
+  const blob=await new Promise((r,j)=>cv.toBlob(b=>b?r(b):j(new Error('encode')),'image/jpeg',.72));
+  const tc=document.createElement('canvas');const s=96/Math.max(cv.width,cv.height);tc.width=Math.round(cv.width*s);tc.height=Math.round(cv.height*s);
+  tc.getContext('2d').drawImage(cv,0,0,tc.width,tc.height);
+  return {blob,preview:URL.createObjectURL(blob),thumb:tc.toDataURL('image/jpeg',.6)};
+}
+async function uploadPhotos(itemId,photos,onProg){
+  const todo=photos.filter(p=>p.blob&&!p.path);let done=0;
+  onProg&&onProg(0,todo.length);
+  for(const p of todo){
+    const path=`${itemId}/${p.id}.jpg`;
+    const {error}=await sb.storage.from('photos').upload(path,p.blob,{contentType:'image/jpeg',upsert:false});
+    if(error&&!/exist|duplicate/i.test(error.message||''))throw error;
+    p.path=path;done++;onProg&&onProg(done,todo.length);
+  }
+  return photos.map(p=>p.sample?{id:p.id,sample:p.sample,n:p.n}:{id:p.id,path:p.path});
+}
+const rowToRec=r=>({id:r.id,dept:r.dept,cat:r.cat,name:r.name,desc:r.description||'',qty:r.qty,serial:r.serial||'',noSerial:!!r.no_serial,status:r.status,reg:r.reg,custodian:r.custodian,notes:r.notes||'',photos:Array.isArray(r.photos)?r.photos:[],sample:!!r.sample,createdAt:Date.parse(r.created_at)||0,updatedAt:r.updated_at?Date.parse(r.updated_at):undefined});
+const recToRow=r=>({id:r.id,dept:r.dept,cat:r.cat,name:r.name,description:r.desc||'',qty:r.qty,serial:r.noSerial?'':(r.serial||''),no_serial:!!r.noSerial,status:r.status,reg:r.reg,custodian:r.custodian,notes:r.notes||'',photos:r.photos});
+async function signUrls(recs){
+  if(Date.now()-URLS_AT>4*36e5){for(const k in URLS)delete URLS[k];URLS_AT=Date.now()}
+  const paths=[...new Set(recs.flatMap(r=>r.photos.filter(p=>p.path&&!URLS[p.path]).map(p=>p.path)))];
+  for(let i=0;i<paths.length;i+=100){
+    const {data,error}=await sb.storage.from('photos').createSignedUrls(paths.slice(i,i+100),6*3600);
+    if(error)throw error;(data||[]).forEach(x=>{if(x.signedUrl&&x.path)URLS[x.path]=x.signedUrl});
+  }
+}
+function useAdminData(session){
+  const [st,setSt]=useState({items:[],loading:false,error:null,v:0});
+  const load=useCallback(async()=>{
+    if(!session)return;
+    setSt(s=>({...s,loading:true}));
+    try{
+      const {data,error}=await sb.from('items').select('*').order('created_at',{ascending:false}).limit(10000);
+      if(error)throw error;
+      const items=(data||[]).map(rowToRec);await signUrls(items);
+      setSt(s=>({items,loading:false,error:null,v:s.v+1}));
+    }catch(e){console.error(e);setSt(s=>({...s,loading:false,error:e.message||'error'}))}
+  },[session]);
+  useEffect(()=>{if(!session){setSt({items:[],loading:false,error:null,v:0});return}load();const iv=setInterval(()=>{if(!document.hidden)load()},45000);return ()=>clearInterval(iv)},[session,load]);
+  return {...st,load};
+}
+
+/* ---------- helpers ---------- */
+const photoState=r=>{const p=(r.photos||[]).length,q=Number(r.qty)||0;return p>=q&&q>0?'ok':p===0?'none':'partial'};
+const pad=n=>String(n).padStart(2,'0');
+const fmtDT=ms=>{if(!ms)return '';const d=new Date(ms);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const errMsg=(t,e)=>{const m=String(e&&(e.message||e.error_description)||'');if(!navigator.onLine||/fetch|network|load failed/i.test(m))return t.offline;if(/row-level|permission|policy|42501|401|403/i.test(m))return t.permErr;if(/too large|payload|413/i.test(m))return t.bigErr;return t.saveErr+(m?' ('+m.slice(0,80)+')':'')};
+async function copyText(txt){
+  try{await navigator.clipboard.writeText(txt);return true}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(e){return false}
+}
+function stats(items){
+  const s={entries:items.length,qty:0,inuse:0,notinuse:0,oos:0,unregQty:0,unregEntries:0,ok:0,partial:0,none:0,photos:0,depts:{}};
+  for(const r of items){
+    const q=Number(r.qty)||0;s.qty+=q;s[r.status]=(s[r.status]||0)+q;
+    if(r.reg==='unreg'){s.unregQty+=q;s.unregEntries++}
+    const ps=photoState(r);s[ps]++;s.photos+=Math.min((r.photos||[]).length,q);
+    const d=s.depts[r.dept]||(s.depts[r.dept]={qty:0,entries:0,unreg:0,miss:0,inuse:0,notinuse:0,oos:0});
+    d.qty+=q;d.entries++;d[r.status]=(d[r.status]||0)+q;if(r.reg==='unreg')d.unreg+=q;if(ps!=='ok')d.miss++;
+  }
+  s.cov=s.entries?Math.round(s.ok/s.entries*100):0;
+  return s;
+}
+function buildSummary(items,lang){
+  const s=stats(items),t=T[lang],ar=lang==='ar';
+  const lines=[];
+  lines.push(ar?'*تقرير حالة جرد أصول ومعدات السلامة*':'*HSE Asset Inventory — Status Report*');
+  lines.push((ar?'التاريخ: ':'Date: ')+fmtDT(Date.now()));
+  lines.push('');
+  lines.push(ar?`📋 السجلات: ${s.entries} | إجمالي القطع: ${s.qty}`:`📋 Entries: ${s.entries} | Physical items: ${s.qty}`);
+  lines.push(ar?`✅ قيد الاستخدام: ${s.inuse}`:`✅ In use: ${s.inuse}`);
+  lines.push(ar?`⏸️ غير مستخدم: ${s.notinuse}`:`⏸️ Not in use: ${s.notinuse}`);
+  lines.push(ar?`⛔ خارج الخدمة / تالف: ${s.oos}`:`⛔ Out of service / damaged: ${s.oos}`);
+  lines.push(ar?`🟠 أصول غير مسجلة: ${s.unregQty} قطعة (${s.unregEntries} سجلات)`:`🟠 Unregistered assets found: ${s.unregQty} items (${s.unregEntries} entries)`);
+  lines.push(ar?`📷 تغطية الصور: ${s.cov}% (${s.ok}/${s.entries} سجلات مكتملة، ${s.photos}/${s.qty} قطعة مصورة)`:`📷 Photo coverage: ${s.cov}% (${s.ok}/${s.entries} entries complete, ${s.photos}/${s.qty} items photographed)`);
+  if(s.partial+s.none) lines.push(ar?`⚠️ سجلات تحتاج صوراً: ${s.partial+s.none}`:`⚠️ Entries still needing photos: ${s.partial+s.none}`);
+  lines.push('');
+  lines.push(ar?'*حسب القسم / الطاقم:*':'*By department / crew:*');
+  Object.entries(s.depts).sort((a,b)=>b[1].qty-a[1].qty).forEach(([d,v])=>{
+    lines.push(ar?`• ${d}: ${v.qty} قطعة — ${t.stShort.inuse} ${v.inuse}، ${t.stShort.notinuse} ${v.notinuse}، ${t.stShort.oos} ${v.oos}، غير مسجل ${v.unreg}${v.miss?`، ${v.miss} سجلات تحتاج صور`:''}`
+      :`• ${d}: ${v.qty} items — in use ${v.inuse}, not in use ${v.notinuse}, OOS ${v.oos}, unregistered ${v.unreg}${v.miss?`, ${v.miss} entries need photos`:''}`);
+  });
+  return lines.join('\n');
+}
+function buildCsv(items,lang){
+  const t=T[lang];
+  const esc=v=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const rows=[t.csvHead.map(esc).join(',')];
+  for(const r of items){
+    rows.push([r.id,fmtDT(r.createdAt),r.dept,t.cats[r.cat]||r.cat,r.name,r.desc,r.qty,r.noSerial?t.serialNone:r.serial,t.st[r.status]||r.status,t.rg[r.reg]||r.reg,r.custodian,(r.photos||[]).length,t.photoState[photoState(r)],r.notes].map(esc).join(','));
+  }
+  return '﻿'+rows.join('\r\n');
+}
+
+/* ---------- small UI pieces ---------- */
+const inputCls='w-full min-h-[48px] rounded-xl border-2 border-line bg-card px-3 text-ink placeholder:text-mute focus:border-navy2 focus:outline-none';
+function Field({label,req,err,hint,children,id}){
+  return html`<div id=${id} className="space-y-1.5">
+    <div className="flex items-baseline justify-between gap-2">
+      <label className="text-[15px] font-semibold text-ink">${label}${req&&html`<span className="text-bad"> *</span>`}</label>
+      ${err&&html`<span className="text-[13px] font-semibold text-bad">${err}</span>`}
+    </div>
+    ${children}
+    ${hint&&html`<p className="text-[13px] text-mute">${hint}</p>`}
+  </div>`;
+}
+const TONE={ok:'border-ok bg-okbg text-ok',warn:'border-amber bg-warnbg text-warn',bad:'border-bad bg-badbg text-bad',info:'border-navy2 bg-infobg text-info'};
+function Seg({opts,value,onChange,cols}){
+  return html`<div className="grid gap-2" style=${{gridTemplateColumns:`repeat(${cols||opts.length},minmax(0,1fr))`}}>
+    ${opts.map(o=>html`<button type="button" key=${o.k} onClick=${()=>onChange(o.k)} aria-pressed=${value===o.k}
+      className=${'flex min-h-[52px] items-center justify-center gap-1.5 rounded-xl border-2 px-2 py-2 text-center text-[14px] font-semibold leading-tight transition '+(value===o.k?TONE[o.tone||'info']:'border-line bg-card text-ink hover:border-mute')}>
+      ${o.i&&html`<${Ic} n=${o.i} s=${17} c="shrink-0"/>`}<span>${o.label}</span></button>`)}
+  </div>`;
+}
+function Pill({tone,children,i}){
+  const c={ok:'bg-okbg text-ok',warn:'bg-warnbg text-warn',bad:'bg-badbg text-bad',info:'bg-infobg text-info',mute:'bg-soft text-mute border border-line'}[tone];
+  return html`<span className=${'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap '+c}>${i&&html`<${Ic} n=${i} s=${13}/>`}${children}</span>`;
+}
+const stTone={inuse:'ok',notinuse:'warn',oos:'bad'};
+const stIcon={inuse:'CheckCircle2',notinuse:'PauseCircle',oos:'Ban'};
+function Btn({tone='plain',onClick,children,i,type='button',disabled,full,small,title}){
+  const c={primary:'bg-amber text-[#1a1100] hover:brightness-95 border-amber',navy:'bg-navy2 text-white border-navy2 hover:brightness-110',plain:'bg-card text-ink border-line hover:border-mute',danger:'bg-bad text-white border-bad hover:brightness-110',ghost:'bg-transparent text-ink border-transparent hover:bg-soft'}[tone];
+  return html`<button type=${type} onClick=${onClick} disabled=${disabled} title=${title} aria-label=${title}
+    className=${`inline-flex items-center justify-center gap-2 rounded-xl border-2 font-semibold transition disabled:opacity-50 ${small?'min-h-[44px] px-3 text-[14px]':'min-h-[50px] px-4 text-[15px]'} ${full?'w-full':''} ${c}`}>
+    ${i&&html`<${Ic} n=${i} s=${small?17:19}/>`}${children}</button>`;
+}
+
+function Modal({onClose,title,children,footer,wide,full}){
+  useEffect(()=>{const k=e=>{if(e.key==='Escape')onClose()};document.addEventListener('keydown',k);const o=document.body.style.overflow;document.body.style.overflow='hidden';return ()=>{document.removeEventListener('keydown',k);document.body.style.overflow=o}},[onClose]);
+  return html`<div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center sm:p-4" onClick=${e=>{if(e.target===e.currentTarget)onClose()}} role="dialog" aria-modal="true">
+    <div className=${`flex w-full flex-col overflow-hidden bg-card shadow-2xl rounded-t-2xl sm:rounded-2xl ${full?'h-[100dvh] sm:h-[92vh]':'max-h-[92dvh]'} ${wide?'sm:max-w-3xl':'sm:max-w-md'}`}>
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <h2 className="text-[17px] font-bold">${title}</h2>
+        <button type="button" onClick=${onClose} className="grid h-11 w-11 place-items-center rounded-xl hover:bg-soft" aria-label="Close"><${Ic} n="X" s=${22}/></button>
+      </div>
+      <div className="flex-1 overflow-y-auto">${children}</div>
+      ${footer&&html`<div className="border-t border-line bg-card px-4 py-3">${footer}</div>`}
+    </div>
+  </div>`;
+}
+
+function Lightbox({lb,setLb,t}){
+  const [zoom,setZoom]=useState(false);
+  const {photos,idx}=lb;const n=photos.length;
+  const go=useCallback(d=>{setZoom(false);setLb(l=>({...l,idx:(l.idx+d+n)%n}))},[n,setLb]);
+  useEffect(()=>{const k=e=>{if(e.key==='Escape')setLb(null);if(e.key==='ArrowRight')go(document.dir==='rtl'?-1:1);if(e.key==='ArrowLeft')go(document.dir==='rtl'?1:-1)};document.addEventListener('keydown',k);return ()=>document.removeEventListener('keydown',k)},[go,setLb]);
+  const touch=useRef(null);
+  return html`<div className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white" role="dialog" aria-modal="true">
+    <div className="flex items-center justify-between px-3 py-2">
+      <span className="text-[15px] font-semibold">${idx+1} / ${n}</span>
+      <span className="hidden text-[13px] text-white/60 sm:block">${t.zoom}</span>
+      <button type="button" onClick=${()=>setLb(null)} className="grid h-12 w-12 place-items-center rounded-xl hover:bg-white/10" aria-label=${t.close}><${Ic} n="X" s=${26}/></button>
+    </div>
+    <div className=${'relative flex-1 '+(zoom?'overflow-auto':'flex items-center justify-center overflow-hidden')}
+      onTouchStart=${e=>{touch.current=e.touches[0].clientX}} onTouchEnd=${e=>{if(zoom||touch.current==null)return;const dx=e.changedTouches[0].clientX-touch.current;if(Math.abs(dx)>50)go(dx<0?1:-1);touch.current=null}}>
+      <img src=${photoSrc(photos[idx])} alt="" onClick=${()=>setZoom(z=>!z)}
+        className=${zoom?'max-w-none cursor-zoom-out':'max-h-full max-w-full cursor-zoom-in object-contain'} style=${zoom?{width:'200%'}:{}}/>
+      ${n>1&&!zoom&&html`
+        <button type="button" onClick=${()=>go(-1)} aria-label=${t.prev} className="absolute start-2 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full bg-white/15 hover:bg-white/25"><${Ic} n="ChevronLeft" s=${28} c="rtl:rotate-180"/></button>
+        <button type="button" onClick=${()=>go(1)} aria-label=${t.next} className="absolute end-2 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full bg-white/15 hover:bg-white/25"><${Ic} n="ChevronRight" s=${28} c="rtl:rotate-180"/></button>`}
+    </div>
+    ${n>1&&html`<div className="noscroll flex gap-2 overflow-x-auto px-3 py-3">${photos.map((p,i)=>html`<button key=${p.id||i} type="button" onClick=${()=>{setZoom(false);setLb(l=>({...l,idx:i}))}} className=${'h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 '+(i===idx?'border-amber':'border-transparent opacity-60')}><img src=${photoSrc(p)} alt="" className="h-full w-full object-cover"/></button>`)}</div>`}
+  </div>`;
+}
+
+/* ---------- item form ---------- */
+const blank=k=>({dept:k&&k.dept||'',cat:k&&k.cat||'',name:'',desc:'',qty:1,serial:'',noSerial:false,status:k&&k.status||'inuse',reg:k&&k.reg||'unreg',custodian:k&&k.custodian||'',notes:'',photos:[]});
+
+function ItemForm({t,lang,initial,deptOptions,custodians,onSave,onCancel,repeat,setRepeat,onAddDept,openLb,ready,toast}){
+  const editing=!!initial;
+  const [f,setF]=useState(()=>editing?{...blank(),...initial,photos:[...(initial.photos||[])]}:blank(ls.get('hse-inv-keep',null)));
+  const [err,setErr]=useState({});
+  const [addingDept,setAddingDept]=useState(false);
+  const [newDept,setNewDept]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [confirmMiss,setConfirmMiss]=useState(false);
+  const [prog,setProg]=useState(null);
+  const camRef=useRef(null),galRef=useRef(null),serialRef=useRef(null);
+  const set=(k,v)=>{setF(o=>({...o,[k]:v}));if(err[k])setErr(e=>({...e,[k]:null}))};
+  const qty=Math.max(0,Number(f.qty)||0);
+  const pc=f.photos.length,anyBusy=f.photos.some(p=>p.busy);
+
+  const addFiles=async files=>{
+    const list=[...files].filter(x=>/^image\//.test(x.type)||!x.type);
+    if(!list.length)return;
+    const tmps=list.map(file=>({id:uid(),busy:true,preview:URL.createObjectURL(file),file}));
+    setF(o=>({...o,photos:[...o.photos,...tmps.map(({file,...r})=>r)]}));
+    if(err.photos)setErr(e=>({...e,photos:null}));
+    for(const tp of tmps){
+      try{
+        const res=await processPhoto(tp.file);
+        setF(o=>({...o,photos:o.photos.map(p=>p.id===tp.id?{id:tp.id,...res}:p)}));
+      }catch(e){
+        setF(o=>({...o,photos:o.photos.filter(p=>p.id!==tp.id)}));toast(t.saveErr,'bad');
+      }finally{setTimeout(()=>URL.revokeObjectURL(tp.preview),1000)}
+    }
+  };
+  const rmPhoto=id=>setF(o=>({...o,photos:o.photos.filter(p=>p.id!==id)}));
+
+  const validate=()=>{
+    const e={};
+    if(!f.dept)e.dept=t.required;
+    if(!f.cat)e.cat=t.required;
+    if(!f.name.trim())e.name=t.required;
+    if(!(qty>=1))e.qty=t.required;
+    if(!f.noSerial&&!f.serial.trim())e.serial=t.required;
+    if(!f.custodian.trim())e.custodian=t.required;
+    setErr(e);
+    const first=['dept','cat','name','qty','serial','custodian'].find(k=>e[k]);
+    if(first){toast(t.fixFields,'bad');const el=document.getElementById('f-'+first+(editing?'-e':''));el&&el.scrollIntoView({behavior:'smooth',block:'center'})}
+    return !first;
+  };
+  const doSave=async()=>{
+    setConfirmMiss(false);setBusy(true);
+    const now=Date.now();
+    const rec={...f,qty,name:f.name.trim(),serial:f.noSerial?'':f.serial.trim(),custodian:f.custodian.trim(),id:editing?initial.id:uid(),createdAt:editing?initial.createdAt:now};
+    if(editing)rec.updatedAt=now;
+    try{
+      await onSave(rec,(a,b)=>setProg(b?[a,b]:null));
+      if(!editing){
+        const keep={dept:f.dept,cat:f.cat,custodian:f.custodian,status:f.status,reg:f.reg};
+        ls.set('hse-inv-keep',repeat?keep:{dept:f.dept});
+        setF(repeat?blank(keep):blank({dept:f.dept}));setErr({});
+        window.scrollTo({top:0,behavior:'smooth'});
+      }
+    }catch(e){console.error(e);toast(errMsg(t,e),'bad')}
+    setBusy(false);setProg(null);
+  };
+  const submit=e=>{e&&e.preventDefault();if(busy||anyBusy)return;if(!validate())return;if(pc<qty){setConfirmMiss(true);return}doSave()};
+  const sfx=editing?'-e':'';
+
+  const missing=Math.max(0,qty-pc);
+  const pct=qty?Math.min(100,Math.round(pc/qty*100)):0;
+
+  return html`<form onSubmit=${submit} noValidate className="flex min-h-full flex-col">
+    <div className="space-y-6 px-4 pb-6 pt-5">
+      <${Field} id=${'f-dept'+sfx} label=${t.dept} req err=${err.dept}>
+        ${!addingDept?html`<select value=${f.dept} onChange=${e=>{if(e.target.value==='__add'){setAddingDept(true);return}set('dept',e.target.value)}}
+            className=${inputCls+(err.dept?' border-bad':'')}>
+            <option value="">${t.deptPick}</option>
+            ${deptOptions.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}
+            <option value="__add">${t.addDept}</option>
+          </select>`
+        :html`<div className="flex gap-2">
+            <input autoFocus value=${newDept} onChange=${e=>setNewDept(e.target.value)} placeholder=${t.newDeptPh} className=${inputCls}
+              onKeyDown=${e=>{if(e.key==='Enter'){e.preventDefault();const v=newDept.trim();if(v){onAddDept(v);set('dept',v);setNewDept('');setAddingDept(false)}}}}/>
+            <${Btn} tone="navy" small onClick=${()=>{const v=newDept.trim();if(v){onAddDept(v);set('dept',v);setNewDept('');setAddingDept(false)}}}>${t.add}<//>
+            <${Btn} small onClick=${()=>{setAddingDept(false);setNewDept('')}}>${t.cancel}<//>
+          </div>`}
+      <//>
+
+      <${Field} id=${'f-cat'+sfx} label=${t.cat} req err=${err.cat}>
+        <div className="grid grid-cols-3 gap-2">
+          ${CATS.map(c=>html`<button key=${c.k} type="button" onClick=${()=>set('cat',c.k)} aria-pressed=${f.cat===c.k}
+            className=${'flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl border-2 px-1.5 py-2 text-center text-[13px] font-semibold leading-tight transition '+(f.cat===c.k?'border-navy2 bg-navy2 text-white':(err.cat?'border-bad bg-card text-ink':'border-line bg-card text-ink hover:border-mute'))}>
+            <${Ic} n=${c.i} s=${24}/><span>${t.cats[c.k]}</span></button>`)}
+        </div>
+      <//>
+
+      <div className="space-y-1.5">
+        <div className="text-[13px] font-semibold text-mute">${t.quick}</div>
+        <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+          ${CHIPS.map(c=>html`<button key=${c.en} type="button" onClick=${()=>{set('name',c[lang]);set('cat',c.cat)}}
+            className=${'shrink-0 rounded-full border-2 px-3.5 py-2 text-[14px] font-medium transition '+(f.name===c[lang]?'border-amber bg-warnbg text-warn':'border-line bg-card text-ink hover:border-mute')}>${c[lang]}</button>`)}
+        </div>
+      </div>
+
+      <${Field} id=${'f-name'+sfx} label=${t.name} req err=${err.name}>
+        <input value=${f.name} onChange=${e=>set('name',e.target.value)} placeholder=${t.namePh} className=${inputCls+(err.name?' border-bad':'')}/>
+      <//>
+      <${Field} label=${t.desc}>
+        <input value=${f.desc} onChange=${e=>set('desc',e.target.value)} placeholder=${t.descPh} className=${inputCls}/>
+      <//>
+
+      <${Field} id=${'f-qty'+sfx} label=${t.qty} req err=${err.qty} hint=${t.qtyHint}>
+        <div className="flex items-stretch gap-2">
+          <button type="button" onClick=${()=>set('qty',Math.max(1,qty-1))} className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-line bg-card hover:border-mute" aria-label="−"><${Ic} n="Minus" s=${22}/></button>
+          <input type="number" inputMode="numeric" min="1" max="999" value=${f.qty} onChange=${e=>set('qty',e.target.value===''?'':Math.min(999,Math.max(0,parseInt(e.target.value,10)||0)))}
+            className=${inputCls+' h-14 text-center text-[22px] font-bold'+(err.qty?' border-bad':'')}/>
+          <button type="button" onClick=${()=>set('qty',Math.min(999,qty+1))} className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-line bg-card hover:border-mute" aria-label="+"><${Ic} n="Plus" s=${22}/></button>
+        </div>
+      <//>
+
+      <${Field} id=${'f-serial'+sfx} label=${t.serial} req err=${err.serial}>
+        <div className="flex gap-2">
+          <input ref=${serialRef} value=${f.noSerial?'':f.serial} disabled=${f.noSerial} onChange=${e=>set('serial',e.target.value)} placeholder=${f.noSerial?t.noSerialOn:t.serialPh}
+            className=${inputCls+' disabled:bg-soft'+(err.serial?' border-bad':'')} dir="auto"/>
+          <button type="button" aria-pressed=${f.noSerial} onClick=${()=>{const v=!f.noSerial;set('noSerial',v);if(v)setErr(e=>({...e,serial:null}));else setTimeout(()=>serialRef.current&&serialRef.current.focus(),0)}}
+            className=${'inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl border-2 px-3 text-[14px] font-semibold '+(f.noSerial?'border-amber bg-warnbg text-warn':'border-line bg-card text-ink hover:border-mute')}>
+            <${Ic} n=${f.noSerial?'CheckSquare':'Square'} s=${18}/>${t.noSerial}</button>
+        </div>
+      <//>
+
+      <${Field} label=${t.status} req>
+        <${Seg} value=${f.status} onChange=${v=>set('status',v)} opts=${STATUS.map(k=>({k,label:t.st[k],tone:stTone[k],i:stIcon[k]}))}/>
+      <//>
+      <${Field} label=${t.reg} req>
+        <${Seg} value=${f.reg} onChange=${v=>set('reg',v)} opts=${[{k:'unreg',label:t.rg.unreg,tone:'warn',i:'AlertTriangle'},{k:'reg',label:t.rg.reg,tone:'ok',i:'BadgeCheck'}]}/>
+      <//>
+
+      <${Field} id=${'f-custodian'+sfx} label=${t.cust} req err=${err.custodian}>
+        <input value=${f.custodian} onChange=${e=>set('custodian',e.target.value)} placeholder=${t.custPh} list="custodians" autoComplete="off" dir="auto" className=${inputCls+(err.custodian?' border-bad':'')}/>
+        <datalist id="custodians">${custodians.map(c=>html`<option key=${c} value=${c}/>`)}</datalist>
+      <//>
+
+      <div id=${'f-photos'+sfx} className="space-y-2.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[15px] font-semibold">${t.photos}</span>
+          <span className=${'text-[14px] font-bold '+(qty&&pc>=qty?'text-ok':'text-warn')}>${t.photoMatch(pc,qty||0)}</span>
+        </div>
+        <div className="h-2.5 overflow-hidden rounded-full bg-soft border border-line"><div className=${'h-full rounded-full transition-all '+(pc>=qty&&qty?'bg-ok':'bg-amber')} style=${{width:pct+'%'}}></div></div>
+        <div className=${'flex items-start gap-2 rounded-xl px-3 py-2.5 text-[14px] font-medium '+(qty&&pc>=qty?'bg-okbg text-ok':'bg-warnbg text-warn')}>
+          <${Ic} n=${qty&&pc>=qty?'CheckCircle2':'Camera'} s=${18} c="mt-0.5 shrink-0"/>
+          <span>${qty&&pc>=qty?(pc>qty?t.photoExtra:t.photoOk):t.photoMissing(missing)}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <${Btn} tone="navy" i="Camera" onClick=${()=>camRef.current&&camRef.current.click()}>${t.takePhoto}<//>
+          <${Btn} i="Images" onClick=${()=>galRef.current&&galRef.current.click()}>${t.gallery}<//>
+        </div>
+        <input ref=${camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange=${e=>{addFiles(e.target.files);e.target.value=''}}/>
+        <input ref=${galRef} type="file" accept="image/*" multiple className="hidden" onChange=${e=>{addFiles(e.target.files);e.target.value=''}}/>
+        ${pc>0&&html`<div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+          ${f.photos.map((p,i)=>html`<div key=${p.id} className="relative aspect-square overflow-hidden rounded-xl border border-line bg-soft">
+            <button type="button" className="h-full w-full" onClick=${()=>!p.busy&&openLb(f.photos.filter(x=>!x.busy),f.photos.filter(x=>!x.busy).indexOf(p))} aria-label=${'Photo '+(i+1)}>
+              <img src=${photoSrc(p)} alt="" className=${'h-full w-full object-cover '+(p.busy?'opacity-50':'')}/>
+            </button>
+            <span className="absolute bottom-1 start-1 rounded-md bg-black/65 px-1.5 text-[12px] font-bold text-white">${i+1}</span>
+            ${p.busy?html`<span className="absolute inset-0 grid place-items-center"><${Ic} n="Loader2" s=${24} c="animate-spin text-white drop-shadow"/></span>`
+              :html`<button type="button" onClick=${()=>rmPhoto(p.id)} className="absolute end-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white" aria-label="Remove photo"><${Ic} n="X" s=${16}/></button>`}
+          </div>`)}
+        </div>`}
+      </div>
+
+      <${Field} label=${t.notes}>
+        <textarea value=${f.notes} onChange=${e=>set('notes',e.target.value)} placeholder=${t.notesPh} rows="2" dir="auto" className=${inputCls+' py-2.5'}></textarea>
+      <//>
+    </div>
+
+    <div className="sticky bottom-0 z-10 mt-auto border-t border-line bg-card/95 px-4 py-3 backdrop-blur">
+      ${!editing&&html`<label className="mb-2.5 flex cursor-pointer items-center gap-3">
+        <span className="relative inline-flex">
+          <input type="checkbox" checked=${repeat} onChange=${e=>setRepeat(e.target.checked)} className="peer sr-only"/>
+          <span className="h-7 w-12 rounded-full bg-line transition peer-checked:bg-ok peer-focus-visible:ring-4 peer-focus-visible:ring-amber"></span>
+          <span className="absolute start-1 top-1 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5 rtl:peer-checked:-translate-x-5"></span>
+        </span>
+        <span className="leading-tight"><span className="flex items-center gap-1 text-[14px] font-bold"><${Ic} n="Repeat" s=${15}/>${t.repeat}</span><span className="block text-[13px] text-mute">${t.repeatHint}</span></span>
+      </label>`}
+      <div className="flex gap-2">
+        ${editing&&html`<${Btn} onClick=${onCancel}>${t.cancel}<//>`}
+        <div className="flex-1"><${Btn} type="submit" tone="primary" full i=${busy?'Loader2':'Send'} disabled=${busy||anyBusy||!ready}>
+          ${busy?(prog?t.uploading(prog[0],prog[1]):t.saving):anyBusy?t.waitPhotos:!ready?t.connecting:editing?t.save:t.submit}<//></div>
+      </div>
+    </div>
+
+    ${confirmMiss&&html`<${Modal} title=${t.missTitle} onClose=${()=>setConfirmMiss(false)}
+        footer=${html`<div className="grid grid-cols-2 gap-2"><${Btn} i="Camera" tone="navy" onClick=${()=>{setConfirmMiss(false);setTimeout(()=>{const el=document.getElementById('f-photos'+sfx);el&&el.scrollIntoView({behavior:'smooth',block:'center'})},50)}}>${t.addPhotos}<//><${Btn} onClick=${doSave}>${t.submitAnyway}<//></div>`}>
+        <div className="flex gap-3 p-4"><div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-warnbg text-warn"><${Ic} n="AlertTriangle" s=${22}/></div><p className="text-[15px]">${t.missBody(pc,qty)}</p></div>
+      <//>`}
+  </form>`;
+}
+
+/* ---------- dashboard ---------- */
+function Kpi({label,value,sub,tone,i,children}){
+  const ring={ok:'border-t-ok',warn:'border-t-amber',bad:'border-t-bad',info:'border-t-navy2'}[tone];
+  return html`<div className=${'rounded-2xl border border-line border-t-4 bg-card p-4 '+ring}>
+    <div className="flex items-center gap-2 text-[14px] font-semibold text-mute"><${Ic} n=${i} s=${17}/>${label}</div>
+    <div className="mt-1 text-[34px] font-bold leading-none tracking-tight">${value}</div>
+    ${sub&&html`<div className="mt-1.5 text-[14px] text-mute">${sub}</div>`}
+    ${children}
+  </div>`;
+}
+function ItemCard({r,t,onView,onEdit,onDel,openLb}){
+  const ps=photoState(r),pc=(r.photos||[]).length,cat=CATS.find(c=>c.k===r.cat)||CATS[5];
+  const first=(r.photos||[])[0];
+  return html`<article className="flex gap-3 rounded-2xl border border-line bg-card p-3">
+    <button type="button" onClick=${()=>pc?openLb(r.photos,0):onView(r)} className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-line bg-soft" aria-label=${t.view}>
+      ${first?html`<img src=${photoSrc(first)} alt="" loading="lazy" className="h-full w-full object-cover"/>`:html`<span className="grid h-full w-full place-items-center text-mute"><${Ic} n="CameraOff" s=${26}/></span>`}
+      <span className=${'absolute bottom-1 end-1 rounded-md px-1.5 text-[12px] font-bold '+(ps==='ok'?'bg-ok text-white':'bg-amber text-[#1a1100]')}>${pc}/${r.qty}</span>
+    </button>
+    <div className="min-w-0 flex-1">
+      <div className="flex items-start justify-between gap-2">
+        <button type="button" onClick=${()=>onView(r)} className="text-start text-[16px] font-bold leading-snug hover:underline" dir="auto">${r.name}</button>
+        <span className="shrink-0 rounded-lg bg-navy2 px-2 py-0.5 text-[14px] font-bold text-white">×${r.qty}</span>
+      </div>
+      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-mute">
+        <span className="inline-flex items-center gap-1"><${Ic} n=${cat.i} s=${14}/>${t.cats[r.cat]||r.cat}</span><span>·</span><span dir="auto">${r.dept}</span>
+      </div>
+      <div className="mt-0.5 truncate text-[13px] text-mute" dir="auto"><${Ic} n="User" s=${13} c="inline -mt-0.5 me-1"/>${r.custodian}  ·  <span className=${r.noSerial?'text-warn font-semibold':''}>${r.noSerial?t.serialNone:r.serial}</span></div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <${Pill} tone=${stTone[r.status]} i=${stIcon[r.status]}>${t.stShort[r.status]}<//>
+        <${Pill} tone=${r.reg==='unreg'?'warn':'ok'}>${t.rgShort[r.reg]}<//>
+        ${ps!=='ok'&&html`<${Pill} tone="warn" i="Camera">${t.photoState[ps]}<//>`}
+        ${r.sample&&html`<${Pill} tone="mute">${t.sample}<//>`}
+        <span className="ms-auto flex gap-1">
+          <button type="button" onClick=${()=>onEdit(r)} className="grid h-10 w-10 place-items-center rounded-lg border border-line hover:bg-soft" aria-label=${t.edit} title=${t.edit}><${Ic} n="Pencil" s=${17}/></button>
+          <button type="button" onClick=${()=>onDel(r)} className="grid h-10 w-10 place-items-center rounded-lg border border-line text-bad hover:bg-badbg" aria-label=${t.del} title=${t.del}><${Ic} n="Trash2" s=${17}/></button>
+        </span>
+      </div>
+    </div>
+  </article>`;
+}
+function Detail({r,t,lang,onClose,onEdit,onDel,openLb}){
+  const ps=photoState(r);
+  const row=(k,v,cls='')=>html`<div className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-3 border-b border-line py-2.5 text-[15px]"><dt className="text-mute">${k}</dt><dd className=${'font-medium '+cls} dir="auto">${v||'—'}</dd></div>`;
+  return html`<${Modal} title=${r.name} wide onClose=${onClose}
+    footer=${html`<div className="flex gap-2"><${Btn} tone="danger" i="Trash2" onClick=${()=>onDel(r)}>${t.del}<//><div className="flex-1"><${Btn} tone="navy" full i="Pencil" onClick=${()=>onEdit(r)}>${t.edit}<//></div></div>`}>
+    <div className="p-4">
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        <${Pill} tone=${stTone[r.status]} i=${stIcon[r.status]}>${t.st[r.status]}<//>
+        <${Pill} tone=${r.reg==='unreg'?'warn':'ok'}>${t.rg[r.reg]}<//>
+        <${Pill} tone=${ps==='ok'?'ok':'warn'} i="Camera">${t.photoMatch((r.photos||[]).length,r.qty)}<//>
+        ${r.sample&&html`<${Pill} tone="mute">${t.sample}<//>`}
+      </div>
+      ${(r.photos||[]).length>0&&html`<div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-4">${r.photos.map((p,i)=>html`<button key=${p.id||i} type="button" onClick=${()=>openLb(r.photos,i)} className="relative aspect-square overflow-hidden rounded-xl border border-line bg-soft"><img src=${photoSrc(p)} alt="" className="h-full w-full object-cover"/><span className="absolute bottom-1 start-1 rounded-md bg-black/65 px-1.5 text-[12px] font-bold text-white">${i+1}</span></button>`)}</div>`}
+      <dl>
+        ${row(t.dept,r.dept)}${row(t.cat,t.cats[r.cat])}${row(t.desc,r.desc)}${row(t.qty,String(r.qty),'text-[18px] font-bold')}
+        ${row(t.serial,r.noSerial?t.serialNone:r.serial,r.noSerial?'text-warn':'')}${row(t.cust,r.custodian)}${row(t.notes,r.notes)}
+        ${row(t.created,fmtDT(r.createdAt))}${r.updatedAt&&row(t.updated,fmtDT(r.updatedAt))}
+      </dl>
+    </div>
+  <//>`;
+}
+function Sel({value,onChange,children,label}){
+  return html`<select aria-label=${label} value=${value} onChange=${e=>onChange(e.target.value)} className="min-h-[46px] w-full rounded-xl border-2 border-line bg-card px-2.5 text-[15px] text-ink focus:border-navy2 focus:outline-none">${children}</select>`;
+}
+function Dashboard({t,lang,items,deptOptions,onView,onEdit,onDel,openLb,toast,showText,removeSamples,onRefresh,loading,error,onSignOut}){
+  const [q,setQ]=useState('');const [fd,setFd]=useState('');const [fc,setFc]=useState('');const [fs,setFs]=useState('');const [fp,setFp]=useState('');const [fr,setFr]=useState('');
+  const s=useMemo(()=>stats(items),[items]);
+  const filtered=useMemo(()=>{const qq=q.trim().toLowerCase();return items.filter(r=>{
+    if(fd&&r.dept!==fd)return false;if(fc&&r.cat!==fc)return false;if(fs&&r.status!==fs)return false;if(fr&&r.reg!==fr)return false;
+    if(fp){const ps=photoState(r);if(fp==='ok'&&ps!=='ok')return false;if(fp==='miss'&&ps==='ok')return false}
+    if(qq&&![r.name,r.desc,r.serial,r.custodian,r.notes,r.dept].some(v=>String(v||'').toLowerCase().includes(qq)))return false;
+    return true}).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))},[items,q,fd,fc,fs,fp,fr]);
+  const anyF=q||fd||fc||fs||fp||fr;
+  const deptRows=Object.entries(s.depts).sort((a,b)=>b[1].qty-a[1].qty);
+  const maxD=Math.max(1,...deptRows.map(d=>d[1].qty));
+  const hasSamples=items.some(r=>r.sample);
+  const useTotal=Math.max(1,s.qty);
+
+  const exportCsv=async()=>{
+    const csv=buildCsv(filtered,lang);const name=`HSE_Asset_Inventory_${todayStr()}.csv`;
+    try{
+      const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);toast(t.csvDone,'ok');
+    }catch(e){if(await copyText(csv))toast(t.csvCopied,'ok');else showText('CSV',csv)}
+  };
+  const copySum=async()=>{const txt=buildSummary(items,lang);if(await copyText(txt))toast(t.copied,'ok');else showText(t.copySum,txt)};
+  const waHref='https://wa.me/?text='+encodeURIComponent(buildSummary(items,lang));
+
+  return html`<div className="mx-auto max-w-6xl space-y-5 px-4 pb-16 pt-5">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      ${error&&html`<span className="me-auto text-[14px] font-semibold text-bad">${t.stale}</span>`}
+      <${Btn} small i=${loading?'Loader2':'RefreshCw'} onClick=${onRefresh} disabled=${loading}>${t.refresh}<//>
+      <${Btn} small i="LogOut" onClick=${onSignOut}>${t.signOut}<//>
+    </div>
+    ${hasSamples&&html`<div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-dashed border-amber bg-warnbg px-4 py-3 text-[14px] text-warn">
+      <${Ic} n="FlaskConical" s=${20}/><span className="flex-1 font-medium">${t.sampleNote}</span>
+      <${Btn} small onClick=${removeSamples} i="Trash2">${t.removeSamples}<//></div>`}
+
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <${Kpi} label=${t.kEntries} value=${s.entries} sub=${t.kItems(s.qty)} tone="info" i="ClipboardList"/>
+      <${Kpi} label=${t.kUse} value=${s.inuse} sub=${`${t.stShort.notinuse} ${s.notinuse} · ${t.stShort.oos} ${s.oos}`} tone="ok" i="Activity">
+        <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-soft" title=${`${s.inuse} / ${s.notinuse} / ${s.oos}`}>
+          <div className="bg-ok" style=${{width:s.inuse/useTotal*100+'%'}}></div><div className="bg-amber" style=${{width:s.notinuse/useTotal*100+'%'}}></div><div className="bg-bad" style=${{width:s.oos/useTotal*100+'%'}}></div>
+        </div>
+      <//>
+      <${Kpi} label=${t.kUnreg} value=${s.unregQty} sub=${t.kUnregSub(s.unregEntries)} tone="warn" i="AlertTriangle"/>
+      <${Kpi} label=${t.kPhoto} value=${s.cov+'%'} sub=${t.kPhotoSub(s.ok,s.entries)} tone=${s.cov===100?'ok':'warn'} i="Camera">
+        <div className="mt-3 h-3 overflow-hidden rounded-full bg-soft"><div className=${s.cov===100?'h-full bg-ok':'h-full bg-amber'} style=${{width:s.cov+'%'}}></div></div>
+      <//>
+    </section>
+
+    ${deptRows.length>0&&html`<section className="rounded-2xl border border-line bg-card p-4">
+      <h2 className="mb-3 text-[16px] font-bold">${t.byDept}</h2>
+      <div className="space-y-3">${deptRows.map(([d,v])=>html`<button key=${d} type="button" onClick=${()=>setFd(fd===d?'':d)} className=${'block w-full rounded-lg text-start '+(fd===d?'ring-2 ring-amber ring-offset-2 ring-offset-card':'')}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[14px]"><span className="font-semibold" dir="auto">${d}</span>
+          <span className="text-mute"><b className="text-ink">${v.qty}</b> ${t.items}${v.unreg?html` · <b className="text-warn">${v.unreg}</b> ${t.unregS}`:''}${v.miss?html` · <b className="text-warn">${v.miss}</b> ${t.missS}`:''}</span></div>
+        <div className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-soft" style=${{width:Math.max(8,v.qty/maxD*100)+'%'}}>
+          <div className="bg-ok" style=${{width:v.inuse/Math.max(1,v.qty)*100+'%'}}></div><div className="bg-amber" style=${{width:v.notinuse/Math.max(1,v.qty)*100+'%'}}></div><div className="bg-bad" style=${{width:v.oos/Math.max(1,v.qty)*100+'%'}}></div>
+        </div></button>`)}</div>
+      <div className="mt-3 flex flex-wrap gap-4 text-[13px] text-mute"><span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm bg-ok"></i>${t.stShort.inuse}</span><span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm bg-amber"></i>${t.stShort.notinuse}</span><span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm bg-bad"></i>${t.stShort.oos}</span></div>
+    </section>`}
+
+    <section className="space-y-3 rounded-2xl border border-line bg-card p-4">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <${Btn} tone="primary" i="FileSpreadsheet" onClick=${exportCsv}>${t.exportCsv}<//>
+        <${Btn} tone="navy" i="Copy" onClick=${copySum}>${t.copySum}<//>
+        <a href=${waHref} target="_blank" rel="noopener" className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-xl border-2 border-[#1f9d55] bg-[#1f9d55] px-4 text-[15px] font-semibold text-white hover:brightness-110"><${Ic} n="MessageCircle" s=${19}/>${t.whatsapp}</a>
+      </div>
+      <p className="text-[13px] text-mute">${t.csvNote}</p>
+      <div className="relative">
+        <${Ic} n="Search" s=${19} c="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-mute"/>
+        <input type="search" value=${q} onChange=${e=>setQ(e.target.value)} placeholder=${t.search} dir="auto" className=${inputCls+' ps-10'}/>
+      </div>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+        <${Sel} label=${t.allDept} value=${fd} onChange=${setFd}><option value="">${t.allDept}</option>${deptOptions.map(d=>html`<option key=${d} value=${d}>${d}</option>`)}<//>
+        <${Sel} label=${t.allCat} value=${fc} onChange=${setFc}><option value="">${t.allCat}</option>${CATS.map(c=>html`<option key=${c.k} value=${c.k}>${t.cats[c.k]}</option>`)}<//>
+        <${Sel} label=${t.allSt} value=${fs} onChange=${setFs}><option value="">${t.allSt}</option>${STATUS.map(k=>html`<option key=${k} value=${k}>${t.stShort[k]}</option>`)}<//>
+        <${Sel} label=${t.allPh} value=${fp} onChange=${setFp}><option value="">${t.allPh}</option><option value="ok">${t.phComplete}</option><option value="miss">${t.phMissing}</option><//>
+        <${Sel} label=${t.allReg} value=${fr} onChange=${setFr}><option value="">${t.allReg}</option>${REG.map(k=>html`<option key=${k} value=${k}>${t.rgShort[k]}</option>`)}<//>
+      </div>
+      <div className="flex items-center justify-between text-[14px]">
+        <span className="font-semibold text-mute">${t.showing(filtered.length,items.length)}</span>
+        ${anyF&&html`<button type="button" onClick=${()=>{setQ('');setFd('');setFc('');setFs('');setFp('');setFr('')}} className="min-h-[44px] rounded-lg px-2 font-semibold text-info hover:underline">${t.clear}</button>`}
+      </div>
+    </section>
+
+    ${filtered.length?html`<section className="grid grid-cols-1 gap-3 lg:grid-cols-2">${filtered.map(r=>html`<${ItemCard} key=${r.id} r=${r} t=${t} onView=${onView} onEdit=${onEdit} onDel=${onDel} openLb=${openLb}/>`)}</section>`
+      :html`<div className="rounded-2xl border-2 border-dashed border-line px-4 py-12 text-center text-mute"><${Ic} n="PackageSearch" s=${36} c="mx-auto mb-2"/><p>${items.length?t.noMatch:t.empty}</p></div>`}
+  </div>`;
+}
+
+/* ---------- login ---------- */
+function Login({t}){
+  const [email,setEmail]=useState(ADMIN_EMAIL);const [pw,setPw]=useState('');const [busy,setBusy]=useState(false);const [err,setErr]=useState('');
+  const go=async e=>{e.preventDefault();if(!pw)return;setBusy(true);setErr('');
+    const {error}=await sb.auth.signInWithPassword({email:email.trim(),password:pw});
+    setBusy(false);if(error)setErr(/fetch|network/i.test(error.message)?t.offline:t.badLogin)};
+  return html`<form onSubmit=${go} className="mx-auto mt-8 max-w-sm space-y-4 px-4">
+    <div className="grid h-14 w-14 place-items-center rounded-2xl bg-navy2 text-white"><${Ic} n="Lock" s=${28}/></div>
+    <h2 className="text-[24px] font-bold">${t.loginTitle}</h2>
+    <p className="text-[15px] text-mute">${t.loginBody}</p>
+    <${Field} label=${t.email}><input type="email" value=${email} onChange=${e=>setEmail(e.target.value)} autoComplete="username" dir="ltr" className=${inputCls}/><//>
+    <${Field} label=${t.password}><input type="password" value=${pw} onChange=${e=>setPw(e.target.value)} autoComplete="current-password" dir="ltr" autoFocus className=${inputCls}/><//>
+    ${err&&html`<p className="text-[14px] font-semibold text-bad">${err}</p>`}
+    <${Btn} type="submit" tone="primary" full i=${busy?'Loader2':'LogIn'} disabled=${busy}>${t.signIn}<//>
+  </form>`;
+}
+
+/* ---------- app ---------- */
+function App(){
+  const [lang,setLang]=useState(()=>ls.get('hse-inv-lang','en'));
+  const t=T[lang];
+  const [tab,setTab]=useState(()=>location.hash==='#dashboard'?'dash':'log');
+  const [repeat,setRepeatS]=useState(()=>ls.get('hse-inv-repeat',true));
+  const [customDepts,setCustomDepts]=useState(()=>ls.get('hse-inv-depts',[]));
+  const [lb,setLb]=useState(null);
+  const [toastS,setToastS]=useState(null);
+  const [view,setView]=useState(null);
+  const [editing,setEditing]=useState(null);
+  const [del,setDel]=useState(null);
+  const [textM,setTextM]=useState(null);
+  const [mineV,setMineV]=useState(0);
+  const [session,setSession]=useState(null);
+  useEffect(()=>{sb.auth.getSession().then(({data})=>setSession(data&&data.session||null));const {data}=sb.auth.onAuthStateChange((_e,s)=>setSession(s||null));return ()=>data&&data.subscription&&data.subscription.unsubscribe()},[]);
+  const store=useAdminData(session);
+  const items=store.items;
+
+  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.title=T[lang].app;ls.set('hse-inv-lang',lang)},[lang]);
+  useEffect(()=>{const f=()=>setTab(location.hash==='#dashboard'?'dash':'log');window.addEventListener('hashchange',f);return ()=>window.removeEventListener('hashchange',f)},[]);
+  const goTab=k=>{setTab(k);try{history.replaceState(null,'',k==='dash'?'#dashboard':'#log')}catch(e){location.hash=k==='dash'?'dashboard':'log'}window.scrollTo({top:0})};
+  const setRepeat=v=>{setRepeatS(v);ls.set('hse-inv-repeat',v)};
+  const toastTimer=useRef(null);
+  const toast=useCallback((msg,tone='ok')=>{setToastS({msg,tone,k:Date.now()});clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToastS(null),3600)},[]);
+  const openLb=useCallback((photos,idx)=>{if(photos&&photos.length)setLb({photos,idx:Math.max(0,idx)})},[]);
+
+  const deptOptions=useMemo(()=>{const s=new Set([...DEPTS,...customDepts]);items.forEach(r=>r.dept&&s.add(r.dept));return [...s]},[items,customDepts]);
+  const custodians=useMemo(()=>{const mine=ls.get('hse-inv-custs',[]);return [...new Set([...mine,...items.map(r=>r.custodian)].filter(Boolean))].sort()},[items,mineV]);
+  const addDept=v=>{if(deptOptions.includes(v))return;const n=[...customDepts,v];setCustomDepts(n);ls.set('hse-inv-depts',n)};
+  const mineToday=useMemo(()=>ls.get('hse-inv-mine-'+todayStr(),[]).slice().reverse(),[mineV]);
+
+  const saveNew=async(rec,onProg)=>{
+    const photos=await uploadPhotos(rec.id,rec.photos,onProg);
+    const {error}=await sb.from('items').insert(recToRow({...rec,photos}));
+    if(error)throw error;
+    const k='hse-inv-mine-'+todayStr();const th=(rec.photos.find(p=>p.thumb)||{}).thumb||'';
+    ls.set(k,[...ls.get(k,[]),{id:rec.id,name:rec.name,qty:rec.qty,dept:rec.dept,pc:photos.length,thumb:th,at:Date.now()}].slice(-40));
+    ls.set('hse-inv-custs',[...new Set([...ls.get('hse-inv-custs',[]),rec.custodian])].slice(-50));
+    rec.photos.forEach(p=>p.preview&&URL.revokeObjectURL(p.preview));
+    setMineV(x=>x+1);toast(t.saved,'ok');if(session)store.load();
+  };
+  const saveEdit=async(rec,onProg)=>{
+    const photos=await uploadPhotos(rec.id,rec.photos,onProg);
+    const {error}=await sb.from('items').update({...recToRow({...rec,photos}),updated_at:new Date().toISOString()}).eq('id',rec.id);
+    if(error)throw error;
+    const keep=new Set(photos.map(p=>p.path).filter(Boolean));
+    const gone=(editing.photos||[]).map(p=>p.path).filter(p=>p&&!keep.has(p));
+    if(gone.length)await sb.storage.from('photos').remove(gone);
+    setEditing(null);toast(t.savedEdit,'ok');await store.load();
+  };
+  const removeRec=async r=>{
+    const {error}=await sb.from('items').delete().eq('id',r.id);if(error)throw error;
+    const paths=(r.photos||[]).map(p=>p.path).filter(Boolean);if(paths.length)await sb.storage.from('photos').remove(paths);
+  };
+  const doDelete=async()=>{const r=del;setDel(null);try{await removeRec(r);setView(null);toast(t.deleted,'ok');store.load()}catch(e){toast(errMsg(t,e),'bad')}};
+  const removeSamples=async()=>{const {error}=await sb.from('items').delete().eq('sample',true);if(error){toast(errMsg(t,error),'bad');return}toast(t.deleted,'ok');store.load()};
+  const signOut=async()=>{await sb.auth.signOut();setSession(null);goTab('log')};
+  const ready=true;
+
+  const modeChip=session?{i:'ShieldCheck',txt:t.live,c:'text-emerald-300'}:{i:'Send',txt:t.local,c:'text-amber-300'};
+
+  return html`<div className="min-h-[100dvh]">
+    <header className="sticky top-0 z-30 bg-navy text-white shadow-lg">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber text-[#1a1100]"><${Ic} n="ShieldCheck" s=${24}/></div>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-[17px] font-bold leading-tight">${t.app}</h1>
+          <div className=${'flex items-center gap-1 truncate text-[12.5px] '+modeChip.c}><${Ic} n=${modeChip.i} s=${13} />${modeChip.txt}</div>
+        </div>
+        <div className="flex shrink-0 overflow-hidden rounded-xl border-2 border-white/25" role="group" aria-label="Language">
+          <button type="button" onClick=${()=>setLang('en')} aria-pressed=${lang==='en'} className=${'min-h-[40px] px-3 text-[14px] font-bold '+(lang==='en'?'bg-white text-navy':'text-white hover:bg-white/10')}>EN</button>
+          <button type="button" onClick=${()=>setLang('ar')} aria-pressed=${lang==='ar'} className=${'min-h-[40px] px-3 text-[14px] font-bold '+(lang==='ar'?'bg-white text-navy':'text-white hover:bg-white/10')} style=${{fontFamily:'"IBM Plex Sans Arabic",sans-serif'}}>العربية</button>
+        </div>
+      </div>
+      <nav className="mx-auto grid max-w-6xl grid-cols-2 gap-1 px-4 pb-2">
+        ${[['log','PlusSquare',t.tabLog],['dash','LayoutDashboard',t.tabDash]].map(([k,i,l])=>html`<button key=${k} type="button" onClick=${()=>goTab(k)} aria-current=${tab===k?'page':undefined}
+          className=${'flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-[15px] font-semibold transition '+(tab===k?'bg-white/15 text-white shadow-[inset_0_-3px_0_var(--amber)]':'text-white/70 hover:bg-white/10')}>
+          <${Ic} n=${i} s=${18}/>${l}${k==='dash'&&items.length?html`<span className="rounded-full bg-amber px-2 text-[12px] font-bold text-[#1a1100]">${items.length}</span>`:''}</button>`)}
+      </nav>
+    </header>
+
+    ${tab==='log'?html`<main className="mx-auto max-w-xl">
+        <div className="sm:my-5 sm:overflow-hidden sm:rounded-2xl sm:border sm:border-line bg-card">
+          <div className="border-b border-line px-4 pb-3 pt-4">
+            <p className="text-[14px] text-mute">${t.sub}</p>
+          </div>
+          <${ItemForm} key="new" t=${t} lang=${lang} deptOptions=${deptOptions} custodians=${custodians} onSave=${saveNew}
+            repeat=${repeat} setRepeat=${setRepeat} onAddDept=${addDept} openLb=${openLb} ready=${ready} toast=${toast}/>
+        </div>
+        ${mineToday.length>0&&html`<section className="px-4 pb-16 pt-5">
+          <h2 className="mb-2 text-[15px] font-bold">${t.session} · ${mineToday.length}</h2>
+          <div className="space-y-2">${mineToday.slice(0,8).map(r=>html`<div key=${r.id} className="flex w-full items-center gap-3 rounded-xl border border-line bg-card p-2">
+            <span className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-soft">${r.thumb&&r.thumb.startsWith('data:image/')?html`<img src=${r.thumb} alt="" className="h-full w-full object-cover"/>`:html`<span className="grid h-full place-items-center text-mute"><${Ic} n="CameraOff" s=${18}/></span>`}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold" dir="auto">${r.name}</span><span className="block truncate text-[13px] text-mute" dir="auto">×${r.qty} · ${r.dept}</span></span>
+            <${Pill} tone=${r.pc>=r.qty?'ok':'warn'} i="Camera">${r.pc}/${r.qty}<//>
+          </div>`)}</div>
+        </section>`}
+      </main>`
+    :!session?html`<main><${Login} t=${t}/></main>`
+    :html`<main><${Dashboard} t=${t} lang=${lang} items=${items} deptOptions=${deptOptions} onView=${setView} onEdit=${r=>{setView(null);setEditing(r)}} onDel=${setDel}
+        openLb=${openLb} toast=${toast} showText=${(title,text)=>setTextM({title,text})} removeSamples=${removeSamples}
+        onRefresh=${store.load} loading=${store.loading} error=${store.error} onSignOut=${signOut}/></main>`}
+
+    ${view&&html`<${Detail} r=${items.find(x=>x.id===view.id)||view} t=${t} lang=${lang} onClose=${()=>setView(null)} onEdit=${r=>{setView(null);setEditing(r)}} onDel=${setDel} openLb=${openLb}/>`}
+    ${editing&&html`<${Modal} title=${t.editEntry} wide full onClose=${()=>setEditing(null)}>
+        <${ItemForm} key=${'edit-'+editing.id} t=${t} lang=${lang} initial=${editing} deptOptions=${deptOptions} custodians=${custodians} onSave=${saveEdit} onCancel=${()=>setEditing(null)}
+          repeat=${false} setRepeat=${()=>{}} onAddDept=${addDept} openLb=${openLb} ready=${ready} toast=${toast}/>
+      <//>`}
+    ${del&&html`<${Modal} title=${t.delTitle} onClose=${()=>setDel(null)} footer=${html`<div className="grid grid-cols-2 gap-2"><${Btn} onClick=${()=>setDel(null)}>${t.cancel}<//><${Btn} tone="danger" i="Trash2" onClick=${doDelete}>${t.del}<//></div>`}>
+        <div className="space-y-1 p-4"><p className="text-[16px] font-semibold" dir="auto">${del.name} ×${del.qty}</p><p className="text-[15px] text-mute">${t.delBody}</p></div>
+      <//>`}
+    ${textM&&html`<${Modal} title=${textM.title} wide onClose=${()=>setTextM(null)}>
+        <div className="space-y-2 p-4"><p className="text-[14px] text-mute">${t.copyBelow}</p>
+        <textarea readOnly value=${textM.text} onFocus=${e=>e.target.select()} rows="14" dir="auto" className="w-full rounded-xl border-2 border-line bg-soft p-3 font-mono text-[13px]"></textarea></div>
+      <//>`}
+    ${lb&&html`<${Lightbox} lb=${lb} setLb=${setLb} t=${t}/>`}
+    ${toastS&&html`<div key=${toastS.k} role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4">
+        <div className=${'flex max-w-md items-center gap-2 rounded-xl px-4 py-3 text-[15px] font-semibold shadow-2xl '+(toastS.tone==='bad'?'bg-bad text-white':'bg-navy text-white')}>
+          <${Ic} n=${toastS.tone==='bad'?'AlertTriangle':'CheckCircle2'} s=${19} c=${toastS.tone==='bad'?'':'text-emerald-300'}/>${toastS.msg}</div>
+      </div>`}
+  </div>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+}
+}
+</script>
+</body>
+</html>
