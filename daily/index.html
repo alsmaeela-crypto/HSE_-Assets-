@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rig Daily Report</title>
+<meta name="description" content="Daily rig operations report: each rig submits location, H2S, water line, Aramco supervisor and a time log; the supervisor gets one combined report.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+tailwind.config={theme:{extend:{colors:{
+  bg:'var(--bg)',card:'var(--card)',ink:'var(--ink)',mute:'var(--mute)',line:'var(--line)',soft:'var(--soft)',navy:'var(--navy)',navy2:'var(--navy2)',
+  ok:'var(--ok)',okbg:'var(--okbg)',warn:'var(--warn)',warnbg:'var(--warnbg)',amber:'var(--amber)',bad:'var(--bad)',badbg:'var(--badbg)',info:'var(--info)',infobg:'var(--infobg)'
+},fontFamily:{sans:['"IBM Plex Sans"','"IBM Plex Sans Arabic"','system-ui','sans-serif']}}}};
+</script>
+<style>
+:root{color-scheme:light;--bg:#eef2f6;--card:#fff;--ink:#0f1c2b;--mute:#566577;--line:#d3dbe4;--soft:#f5f7fa;--navy:#0f2a44;--navy2:#173a5c;--ok:#047857;--okbg:#e3f5ec;--warn:#9a4a00;--warnbg:#fff1d6;--amber:#f59e0b;--bad:#b91c1c;--badbg:#fde6e6;--info:#1d4f86;--infobg:#e4eefa}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0a141f;--card:#122131;--ink:#e7eef6;--mute:#9aabbe;--line:#26394e;--soft:#0f1b28;--navy:#08192a;--navy2:#123049;--ok:#4ade9b;--okbg:#0f3326;--warn:#fbbf5a;--warnbg:#3a2a0b;--bad:#f87171;--badbg:#3b1414;--info:#8cc1ff;--infobg:#132b46}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+[dir=rtl] body{font-family:"IBM Plex Sans Arabic","IBM Plex Sans",system-ui,sans-serif}
+input,select,textarea{font-size:16px}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.noscroll::-webkit-scrollbar{display:none}.noscroll{scrollbar-width:none}
+@media print{header,.no-print{display:none!important}body{background:#fff;color:#000}.print-card{break-inside:avoid;border-color:#999!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root">
+  <div style="background:#0f2a44;color:#fff;padding:14px 16px;font-weight:700;font-size:18px">Rig Daily Report</div>
+  <p id="boot" style="padding:24px 16px;color:#566577">Loading…</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://unpkg.com/lucide-react@0.454.0/dist/umd/lucide-react.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+if(!window.React||!window.ReactDOM||!window.htm||!window.supabase){
+  const b=document.getElementById('boot');if(b)b.textContent='The app could not load. Check your connection and reopen this page.';
+} else {
+const {useState,useEffect,useMemo,useRef,useCallback}=React;
+const h=React.createElement;const html=htm.bind(h);
+const LUC=window.LucideReact||{};
+function Ic({n,s=18,c=''}){const C=LUC[n];return C?h(C,{size:s,className:c,'aria-hidden':true,strokeWidth:2.1}):h('span',{className:c,style:{display:'inline-block',width:s,height:s}})}
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const sb=window.supabase.createClient('https://hflxjaqspphzhydnfoug.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhmbHhqYXFzcHBoemh5ZG5mb3VnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwNTEwNjEsImV4cCI6MjExMjYyNzA2MX0.P2ecbQ0sAD1hCuL3YYW7alSLIbvK3kY0CM5-eeeV4u8',{auth:{persistSession:true,autoRefreshToken:true}});
+const ADMIN_EMAIL='admin@hse-inventory.app';
+const pad=n=>String(n).padStart(2,'0');
+const localDate=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays=(s,n)=>{const [y,m,d]=s.split('-').map(Number);const x=new Date(y,m-1,d+n);return localDate(x)};
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const niceDate=s=>{const [y,m,d]=s.split('-').map(Number);return `${d} ${MON[m-1]} ${y}`};
+const RIGS=Array.from({length:10},(_,i)=>'APC RIG - '+pad(i+1));
+const OPS=['RIH','POOH','Rig move','Workover','Completion','Standby','AD-HOC RPR','Rig up','Rig down'];
+/* "06:00" -> "6", "06:30" -> "6:30" */
+const fmtT=v=>{if(!v)return '?';const [hh,mm]=v.split(':');return String(Number(hh))+(mm&&mm!=='00'?':'+mm:'')};
+const mins=v=>{if(!v)return null;const [a,b]=v.split(':').map(Number);return a*60+(b||0)};
+const span=e=>{const a=mins(e.from),b=mins(e.to);if(a==null||b==null)return 0;return b>a?b-a:b<a?b+1440-a:0};
+const hrs=m=>{const x=Math.round(m/6)/10;return String(x).replace(/\.0$/,'')};
+
+const T={
+en:{app:'Rig Daily Report',tabNew:'Daily report',tabAll:'Combined report',sub:'One report per rig per day. It goes straight to the supervisor.',
+  date:'Report date',rig:'Rig',addRig:'+ Other rig…',rigPh:'e.g. APC RIG - 11',location:'Location / well',locPh:'e.g. HWYH-841',op:'Operation',opPh:'e.g. RIH',
+  h2s:'H2S (PPM)',water:'Water line',wa:'Available',wn:'Not available',sup:'Aramco supervisor',supName:'Name',supId:'ID number',by:'Reported by',byPh:'Your full name',
+  log:'Time log',from:'From',to:'To',act:'Activity',actPh:'What happened in this period',addRow:'Add time period',total:h=>`Total ${h} hrs logged`,
+  remarks:'Remarks (optional)',remarksPh:'Incidents, near misses, equipment issues…',preview:'Preview as WhatsApp message',
+  submit:'Send report',sending:'Sending…',sent:'Report sent ✓',copyWa:'Copy for WhatsApp group',copied:'Copied — paste it in the group',required:'Required',fix:'Fill in the highlighted fields',
+  needRow:'Add at least one time period with an activity',offline:'No connection — your report is still here. Try again when you have signal.',err:'Could not send — try again.',
+  sentToday:'Sent from this phone',again:'Send a correction',loginTitle:'Supervisor login',loginBody:'Only the supervisor can see the combined report. Rigs just use the Daily report tab.',
+  email:'Email',password:'Password',signIn:'Sign in',signOut:'Sign out',badLogin:'Wrong email or password.',refresh:'Refresh',
+  reported:(a,b)=>`${a} of ${b} rigs reported`,missing:'Not reported yet',copyAll:'Copy full report',exportCsv:'Export CSV',print:'Print / PDF',
+  none:'No reports for this day yet.',corrected:n=>`Corrected ${n}×, showing latest`,sentAt:'Sent',del:'Delete',delQ:'Delete this report?',deleted:'Report deleted',
+  sample:'Sample',sampleNote:'Sample reports are loaded so you can test. Remove them before real use.',removeSamples:'Remove samples',
+  rptTitle:'APC Daily Operations Report',rptRigs:(a,b)=>`Rigs reported: ${a}/${b}`,rptMissing:'Not reported',
+  csvHead:['Date','Rig','Location / well','Operation','H2S (PPM)','Water line','Aramco supervisor','Supervisor ID','From','To','Hours','Activity','Remarks','Reported by','Sent at']},
+ar:{app:'التقرير اليومي للحفارات',tabNew:'التقرير اليومي',tabAll:'التقرير المجمّع',sub:'تقرير واحد لكل حفارة يومياً، يوصل مباشرة للمشرف.',
+  date:'تاريخ التقرير',rig:'الحفارة',addRig:'+ حفارة أخرى…',rigPh:'مثال: APC RIG - 11',location:'الموقع / البئر',locPh:'مثال: HWYH-841',op:'العملية',opPh:'مثال: RIH',
+  h2s:'H2S (PPM)',water:'خط الماء',wa:'متوفر',wn:'غير متوفر',sup:'مشرف أرامكو',supName:'الاسم',supId:'الرقم الوظيفي',by:'معد التقرير',byPh:'اسمك الكامل',
+  log:'سجل الوقت',from:'من',to:'إلى',act:'النشاط',actPh:'ماذا تم في هذه الفترة',addRow:'إضافة فترة',total:h=>`المجموع ${h} ساعة`,
+  remarks:'ملاحظات (اختياري)',remarksPh:'حوادث، حوادث وشيكة، مشاكل معدات…',preview:'معاينة رسالة الواتساب',
+  submit:'إرسال التقرير',sending:'جارٍ الإرسال…',sent:'تم إرسال التقرير ✓',copyWa:'نسخ لقروب الواتساب',copied:'تم النسخ — الصقه في القروب',required:'مطلوب',fix:'أكمل الحقول المحددة',
+  needRow:'أضف فترة واحدة على الأقل مع النشاط',offline:'لا يوجد اتصال — تقريرك محفوظ في الصفحة. أعد المحاولة عند توفر الشبكة.',err:'تعذّر الإرسال — أعد المحاولة.',
+  sentToday:'المرسل من هذا الجوال',again:'إرسال تصحيح',loginTitle:'دخول المشرف',loginBody:'التقرير المجمّع للمشرف فقط. الحفارات تستخدم تبويب التقرير اليومي.',
+  email:'البريد',password:'كلمة المرور',signIn:'دخول',signOut:'تسجيل خروج',badLogin:'البريد أو كلمة المرور غير صحيحة.',refresh:'تحديث',
+  reported:(a,b)=>`${a} من ${b} حفارات أرسلت`,missing:'لم ترسل بعد',copyAll:'نسخ التقرير كامل',exportCsv:'تصدير CSV',print:'طباعة / PDF',
+  none:'لا توجد تقارير لهذا اليوم بعد.',corrected:n=>`تم التصحيح ${n} مرة، المعروض الأحدث`,sentAt:'أُرسل',del:'حذف',delQ:'حذف هذا التقرير؟',deleted:'تم حذف التقرير',
+  sample:'تجريبي',sampleNote:'تم تحميل تقارير تجريبية للاختبار. احذفها قبل الاستخدام الفعلي.',removeSamples:'حذف التجريبي',
+  rptTitle:'تقرير العمليات اليومي APC',rptRigs:(a,b)=>`الحفارات المرسلة: ${a}/${b}`,rptMissing:'لم ترسل',
+  csvHead:['التاريخ','الحفارة','الموقع / البئر','العملية','H2S (PPM)','خط الماء','مشرف أرامكو','الرقم الوظيفي','من','إلى','الساعات','النشاط','ملاحظات','معد التقرير','وقت الإرسال']}
+};
+
+/* one rig report as WhatsApp text, same layout the crews already use */
+function rigText(r,t){
+  const L=[`*${r.rig}*`,'',`${r.location}${r.operation?` (${r.operation})`:''}`,'',`H2S : ${Number(r.h2s||0).toFixed(1)}PPM`,`Water line: ${r.water_line==='available'?t.wa:t.wn}`];
+  if(r.aramco_sup||r.aramco_id){L.push('',`${t.sup}:`,'',r.aramco_sup||'');if(r.aramco_id)L.push(`ID : ${r.aramco_id}`)}
+  L.push('');(r.entries||[]).forEach(e=>L.push(`${fmtT(e.from)} to ${fmtT(e.to)} - ${e.activity}`));
+  if(r.remarks)L.push('',`${t.remarks.replace(/ \(.*\)/,'')}: ${r.remarks}`);
+  L.push('',`${t.by}: ${r.reported_by}`);
+  return L.join('\n');
+}
+async function copyText(txt){
+  try{await navigator.clipboard.writeText(txt);return true}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(e){return false}
+}
+
+const inputCls='w-full min-h-[48px] rounded-xl border-2 border-line bg-card px-3 text-ink placeholder:text-mute focus:border-navy2 focus:outline-none';
+function Field({label,req,err,children,id}){
+  return html`<div id=${id} className="space-y-1.5"><div className="flex items-baseline justify-between gap-2">
+    <label className="text-[15px] font-semibold">${label}${req&&html`<span className="text-bad"> *</span>`}</label>
+    ${err&&html`<span className="text-[13px] font-semibold text-bad">${err}</span>`}</div>${children}</div>`;
+}
+function Btn({tone='plain',onClick,children,i,type='button',disabled,full,small}){
+  const c={primary:'bg-amber text-[#1a1100] border-amber hover:brightness-95',navy:'bg-navy2 text-white border-navy2 hover:brightness-110',plain:'bg-card text-ink border-line hover:border-mute',danger:'bg-bad text-white border-bad',wa:'bg-[#1f9d55] text-white border-[#1f9d55] hover:brightness-110'}[tone];
+  return html`<button type=${type} onClick=${onClick} disabled=${disabled} className=${`inline-flex items-center justify-center gap-2 rounded-xl border-2 font-semibold transition disabled:opacity-50 ${small?'min-h-[44px] px-3 text-[14px]':'min-h-[50px] px-4 text-[15px]'} ${full?'w-full':''} ${c}`}>${i&&html`<${Ic} n=${i} s=${small?17:19} c=${i==='Loader2'?'animate-spin':''}/>`}${children}</button>`;
+}
+
+/* ---------- crew form ---------- */
+const newRow=from=>({id:uid(),from:from||'',to:'',activity:''});
+function blankForm(){
+  const k=ls.get('rdr-keep',{});
+  return {report_date:localDate(),rig:k.rig||'',location:k.location||'',operation:k.operation||'',h2s:'0.0',water_line:k.water_line||'available',
+    aramco_sup:k.aramco_sup||'',aramco_id:k.aramco_id||'',reported_by:k.reported_by||'',entries:[newRow('06:00')],remarks:''};
+}
+function ReportForm({t,toast}){
+  const [f,setF]=useState(blankForm);
+  const [err,setErr]=useState({});
+  const [busy,setBusy]=useState(false);
+  const [customRig,setCustomRig]=useState(()=>{const r=ls.get('rdr-keep',{}).rig;return !!r&&!RIGS.includes(r)});
+  const [showPrev,setShowPrev]=useState(false);
+  const [sentList,setSentList]=useState(()=>ls.get('rdr-sent',[]));
+  const set=(k,v)=>{setF(o=>({...o,[k]:v}));if(err[k])setErr(e=>({...e,[k]:null}))};
+  const setRow=(id,k,v)=>{setF(o=>({...o,entries:o.entries.map(e=>e.id===id?{...e,[k]:v}:e)}));if(err.entries)setErr(e=>({...e,entries:null}))};
+  const addRow=()=>setF(o=>({...o,entries:[...o.entries,newRow(o.entries.length?o.entries[o.entries.length-1].to:'')]}));
+  const rmRow=id=>setF(o=>({...o,entries:o.entries.length>1?o.entries.filter(e=>e.id!==id):[newRow('06:00')]}));
+  const total=f.entries.reduce((a,e)=>a+span(e),0);
+  const clean=()=>({...f,rig:f.rig.trim(),location:f.location.trim(),operation:f.operation.trim(),aramco_sup:f.aramco_sup.trim(),aramco_id:f.aramco_id.trim(),reported_by:f.reported_by.trim(),
+    h2s:f.h2s===''?0:Math.max(0,Number(f.h2s)||0),entries:f.entries.filter(e=>e.activity.trim()||e.to).map(e=>({from:e.from,to:e.to,activity:e.activity.trim()}))});
+  const txt=useMemo(()=>rigText(clean(),t),[f,t]);
+
+  const submit=async e=>{
+    e.preventDefault();if(busy)return;
+    const c=clean(),er={};
+    if(!c.report_date)er.report_date=t.required;if(!c.rig)er.rig=t.required;if(!c.location)er.location=t.required;if(!c.reported_by)er.reported_by=t.required;
+    if(!c.entries.some(x=>x.activity&&x.from&&x.to))er.entries=t.needRow;
+    setErr(er);const first=['report_date','rig','location','entries','reported_by'].find(k=>er[k]);
+    if(first){toast(t.fix,'bad');const el=document.getElementById('r-'+first);el&&el.scrollIntoView({behavior:'smooth',block:'center'});return}
+    setBusy(true);
+    const row={id:uid(),report_date:c.report_date,rig:c.rig,location:c.location,operation:c.operation,h2s:c.h2s,water_line:c.water_line,aramco_sup:c.aramco_sup,aramco_id:c.aramco_id,reported_by:c.reported_by,entries:c.entries.filter(x=>x.activity),remarks:(c.remarks||'').trim()};
+    const {error}=await sb.from('daily_reports').insert(row);
+    setBusy(false);
+    if(error){console.error(error);toast(!navigator.onLine||/fetch|network/i.test(error.message||'')?t.offline:t.err,'bad');return}
+    ls.set('rdr-keep',{rig:c.rig,location:c.location,operation:c.operation,water_line:c.water_line,aramco_sup:c.aramco_sup,aramco_id:c.aramco_id,reported_by:c.reported_by});
+    const list=[{id:row.id,date:row.report_date,rig:row.rig,location:row.location,text:rigText(row,t),at:Date.now()},...sentList].slice(0,20);
+    ls.set('rdr-sent',list);setSentList(list);
+    toast(t.sent,'ok');window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+  };
+
+  return html`<form onSubmit=${submit} noValidate>
+    <div className="space-y-6 px-4 pb-6 pt-5">
+      <p className="text-[14px] text-mute">${t.sub}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <${Field} id="r-report_date" label=${t.date} req err=${err.report_date}>
+          <input type="date" value=${f.report_date} max=${addDays(localDate(),1)} onChange=${e=>set('report_date',e.target.value)} className=${inputCls}/>
+        <//>
+        <${Field} id="r-rig" label=${t.rig} req err=${err.rig}>
+          ${!customRig?html`<select value=${f.rig} onChange=${e=>{if(e.target.value==='__o'){setCustomRig(true);set('rig','');return}set('rig',e.target.value)}} className=${inputCls+(err.rig?' border-bad':'')}>
+              <option value="">—</option>${RIGS.map(r=>html`<option key=${r} value=${r}>${r}</option>`)}<option value="__o">${t.addRig}</option></select>`
+            :html`<input value=${f.rig} onChange=${e=>set('rig',e.target.value)} placeholder=${t.rigPh} className=${inputCls+(err.rig?' border-bad':'')}/>`}
+        <//>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <${Field} id="r-location" label=${t.location} req err=${err.location}>
+          <input value=${f.location} onChange=${e=>set('location',e.target.value.toUpperCase())} placeholder=${t.locPh} dir="ltr" className=${inputCls+(err.location?' border-bad':'')}/>
+        <//>
+        <${Field} label=${t.op}>
+          <input value=${f.operation} onChange=${e=>set('operation',e.target.value)} placeholder=${t.opPh} list="ops" dir="ltr" className=${inputCls}/>
+          <datalist id="ops">${OPS.map(o=>html`<option key=${o} value=${o}/>`)}</datalist>
+        <//>
+      </div>
+      <div className="noscroll -mx-4 -mt-3 flex gap-2 overflow-x-auto px-4">
+        ${OPS.map(o=>html`<button key=${o} type="button" onClick=${()=>set('operation',o)} className=${'shrink-0 rounded-full border-2 px-3 py-1.5 text-[14px] font-medium '+(f.operation===o?'border-amber bg-warnbg text-warn':'border-line bg-card')}>${o}</button>`)}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <${Field} label=${t.h2s}>
+          <input type="number" inputMode="decimal" step="0.1" min="0" value=${f.h2s} onChange=${e=>set('h2s',e.target.value)} className=${inputCls+' text-[20px] font-bold'+(Number(f.h2s)>=10?' border-bad text-bad':'')}/>
+        <//>
+        <${Field} label=${t.water}>
+          <div className="grid grid-cols-2 gap-1.5">
+            ${[['available',t.wa,'border-ok bg-okbg text-ok'],['not_available',t.wn,'border-bad bg-badbg text-bad']].map(([k,l,on])=>html`<button key=${k} type="button" aria-pressed=${f.water_line===k} onClick=${()=>set('water_line',k)}
+              className=${'min-h-[48px] rounded-xl border-2 px-1 text-[13px] font-semibold leading-tight '+(f.water_line===k?on:'border-line bg-card')}>${l}</button>`)}
+          </div>
+        <//>
+      </div>
+
+      <fieldset className="space-y-3 rounded-2xl border border-line bg-soft p-3">
+        <legend className="px-1 text-[15px] font-semibold">${t.sup}</legend>
+        <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-2">
+          <input value=${f.aramco_sup} onChange=${e=>set('aramco_sup',e.target.value)} placeholder=${t.supName} aria-label=${t.supName} dir="auto" className=${inputCls}/>
+          <input value=${f.aramco_id} onChange=${e=>set('aramco_id',e.target.value.replace(/[^0-9A-Za-z-]/g,''))} placeholder=${t.supId} aria-label=${t.supId} inputMode="numeric" dir="ltr" className=${inputCls}/>
+        </div>
+      </fieldset>
+
+      <div id="r-entries" className="space-y-2.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[15px] font-semibold">${t.log}<span className="text-bad"> *</span></span>
+          <span className=${'text-[14px] font-bold '+(total>0?'text-ok':'text-mute')}>${t.total(hrs(total))}</span>
+        </div>
+        ${err.entries&&html`<p className="text-[13px] font-semibold text-bad">${err.entries}</p>`}
+        ${f.entries.map((e,i)=>html`<div key=${e.id} className="space-y-2 rounded-2xl border-2 border-line bg-card p-3">
+          <div className="flex items-end gap-2">
+            <label className="flex-1 text-[13px] font-semibold text-mute">${t.from}<input type="time" step="900" value=${e.from} onChange=${x=>setRow(e.id,'from',x.target.value)} className=${inputCls+' mt-1'}/></label>
+            <label className="flex-1 text-[13px] font-semibold text-mute">${t.to}<input type="time" step="900" value=${e.to} onChange=${x=>setRow(e.id,'to',x.target.value)} className=${inputCls+' mt-1'}/></label>
+            <button type="button" onClick=${()=>rmRow(e.id)} className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border-2 border-line text-bad" aria-label="Remove"><${Ic} n="Trash2" s=${18}/></button>
+          </div>
+          <textarea value=${e.activity} onChange=${x=>setRow(e.id,'activity',x.target.value)} placeholder=${t.actPh} rows="2" dir="auto" className=${inputCls+' py-2.5'}></textarea>
+          ${span(e)>0&&html`<div className="text-[13px] text-mute">${fmtT(e.from)} to ${fmtT(e.to)} · ${hrs(span(e))} h</div>`}
+        </div>`)}
+        <${Btn} full i="Plus" onClick=${addRow}>${t.addRow}<//>
+      </div>
+
+      <${Field} label=${t.remarks}>
+        <textarea value=${f.remarks} onChange=${e=>set('remarks',e.target.value)} placeholder=${t.remarksPh} rows="2" dir="auto" className=${inputCls+' py-2.5'}></textarea>
+      <//>
+      <${Field} id="r-reported_by" label=${t.by} req err=${err.reported_by}>
+        <input value=${f.reported_by} onChange=${e=>set('reported_by',e.target.value)} placeholder=${t.byPh} dir="auto" autoComplete="name" className=${inputCls+(err.reported_by?' border-bad':'')}/>
+      <//>
+
+      <div>
+        <button type="button" onClick=${()=>setShowPrev(v=>!v)} className="flex min-h-[44px] items-center gap-2 text-[15px] font-semibold text-info"><${Ic} n="MessageSquareText" s=${18}/>${t.preview}</button>
+        ${showPrev&&html`<pre className="mt-2 whitespace-pre-wrap rounded-2xl border border-line bg-[#e7f6e2] p-3 text-[14px] text-[#111]" dir="auto" style=${{fontFamily:'inherit'}}>${txt}</pre>`}
+      </div>
+    </div>
+    <div className="sticky bottom-0 z-10 border-t border-line bg-card/95 px-4 py-3 backdrop-blur">
+      <${Btn} type="submit" tone="primary" full i=${busy?'Loader2':'Send'} disabled=${busy}>${busy?t.sending:t.submit}<//>
+    </div>
+    ${sentList.length>0&&html`<section className="space-y-2 px-4 pb-16 pt-5">
+      <h2 className="text-[15px] font-bold">${t.sentToday}</h2>
+      ${sentList.slice(0,5).map(s=>html`<div key=${s.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
+        <div className="min-w-0 flex-1"><div className="truncate text-[15px] font-semibold">${s.rig} · ${s.location}</div><div className="text-[13px] text-mute">${niceDate(s.date)}</div></div>
+        <${Btn} small tone="wa" i="Copy" onClick=${async()=>{if(await copyText(s.text))toast(t.copied,'ok')}}>${t.copyWa}<//>
+      </div>`)}
+    </section>`}
+  </form>`;
+}
+
+/* ---------- supervisor ---------- */
+function Login({t}){
+  const [email,setEmail]=useState(ADMIN_EMAIL);const [pw,setPw]=useState('');const [busy,setBusy]=useState(false);const [err,setErr]=useState('');
+  const go=async e=>{e.preventDefault();if(!pw)return;setBusy(true);setErr('');const {error}=await sb.auth.signInWithPassword({email:email.trim(),password:pw});setBusy(false);if(error)setErr(/fetch|network/i.test(error.message)?t.offline:t.badLogin)};
+  return html`<form onSubmit=${go} className="mx-auto mt-8 max-w-sm space-y-4 px-4">
+    <div className="grid h-14 w-14 place-items-center rounded-2xl bg-navy2 text-white"><${Ic} n="Lock" s=${28}/></div>
+    <h2 className="text-[24px] font-bold">${t.loginTitle}</h2><p className="text-[15px] text-mute">${t.loginBody}</p>
+    <${Field} label=${t.email}><input type="email" value=${email} onChange=${e=>setEmail(e.target.value)} autoComplete="username" dir="ltr" className=${inputCls}/><//>
+    <${Field} label=${t.password}><input type="password" value=${pw} onChange=${e=>setPw(e.target.value)} autoComplete="current-password" dir="ltr" autoFocus className=${inputCls}/><//>
+    ${err&&html`<p className="text-[14px] font-semibold text-bad">${err}</p>`}
+    <${Btn} type="submit" tone="primary" full i=${busy?'Loader2':'LogIn'} disabled=${busy}>${t.signIn}<//>
+  </form>`;
+}
+function Combined({t,toast,onSignOut}){
+  const [date,setDate]=useState(localDate());
+  const [rows,setRows]=useState([]);const [recent,setRecent]=useState([]);
+  const [loading,setLoading]=useState(false);const [error,setError]=useState(false);
+  const [del,setDel]=useState(null);
+  const load=useCallback(async()=>{
+    setLoading(true);
+    const [a,b]=await Promise.all([
+      sb.from('daily_reports').select('*').eq('report_date',date).order('created_at',{ascending:false}),
+      sb.from('daily_reports').select('rig').gte('report_date',addDays(date,-14)).lte('report_date',date)]);
+    setLoading(false);
+    if(a.error||b.error){setError(true);return}
+    setError(false);setRows(a.data||[]);setRecent([...new Set((b.data||[]).map(x=>x.rig))]);
+  },[date]);
+  useEffect(()=>{load();const iv=setInterval(()=>{if(!document.hidden)load()},45000);return ()=>clearInterval(iv)},[load]);
+
+  /* latest report per rig wins; earlier ones count as corrections */
+  const latest=useMemo(()=>{const m=new Map();for(const r of rows){if(!m.has(r.rig))m.set(r.rig,{...r,versions:1});else m.get(r.rig).versions++}
+    return [...m.values()].sort((x,y)=>x.rig.localeCompare(y.rig,undefined,{numeric:true}))},[rows]);
+  const expected=useMemo(()=>[...new Set([...recent,...latest.map(r=>r.rig)])].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true})),[recent,latest]);
+  const missing=expected.filter(r=>!latest.some(x=>x.rig===r));
+  const hasSamples=rows.some(r=>r.sample);
+
+  const fullText=()=>{
+    const L=[`*${t.rptTitle} — ${niceDate(date)}*`,t.rptRigs(latest.length,expected.length)];
+    if(missing.length)L.push(`${t.rptMissing}: ${missing.join(', ')}`);
+    latest.forEach(r=>{L.push('','━━━━━━━━━━━━','',rigText(r,t))});
+    return L.join('\n');
+  };
+  const copyAll=async()=>{if(await copyText(fullText()))toast(t.copied,'ok')};
+  const exportCsv=()=>{
+    const esc=v=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+    const out=[t.csvHead.map(esc).join(',')];
+    latest.forEach(r=>{const es=(r.entries||[]).length?r.entries:[{}];es.forEach(e=>out.push([r.report_date,r.rig,r.location,r.operation,Number(r.h2s||0).toFixed(1),r.water_line==='available'?t.wa:t.wn,r.aramco_sup,r.aramco_id,fmtT(e.from),fmtT(e.to),e.from?hrs(span(e)):'',e.activity,r.remarks,r.reported_by,new Date(r.created_at).toLocaleString('en-GB')].map(esc).join(',')))});
+    const url=URL.createObjectURL(new Blob(['﻿'+out.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download=`Rig_Daily_Report_${date}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  };
+  const doDel=async()=>{const r=del;setDel(null);const {error}=await sb.from('daily_reports').delete().eq('rig',r.rig).eq('report_date',r.report_date);if(error){toast(t.err,'bad');return}toast(t.deleted,'ok');load()};
+  const removeSamples=async()=>{const {error}=await sb.from('daily_reports').delete().eq('sample',true);if(error){toast(t.err,'bad');return}toast(t.deleted,'ok');load()};
+
+  return html`<div className="mx-auto max-w-5xl space-y-4 px-4 pb-16 pt-5">
+    <div className="no-print flex flex-wrap items-center gap-2">
+      <button type="button" onClick=${()=>setDate(addDays(date,-1))} className="grid h-12 w-12 place-items-center rounded-xl border-2 border-line bg-card" aria-label="Previous day"><${Ic} n="ChevronLeft" s=${22} c="rtl:rotate-180"/></button>
+      <input type="date" value=${date} onChange=${e=>e.target.value&&setDate(e.target.value)} className=${inputCls+' w-auto flex-1 font-semibold'}/>
+      <button type="button" onClick=${()=>setDate(addDays(date,1))} className="grid h-12 w-12 place-items-center rounded-xl border-2 border-line bg-card" aria-label="Next day"><${Ic} n="ChevronRight" s=${22} c="rtl:rotate-180"/></button>
+      <${Btn} small i=${loading?'Loader2':'RefreshCw'} onClick=${load} disabled=${loading}>${t.refresh}<//>
+      <${Btn} small i="LogOut" onClick=${onSignOut}>${t.signOut}<//>
+    </div>
+    ${error&&html`<p className="no-print text-[14px] font-semibold text-bad">${t.offline}</p>`}
+    ${hasSamples&&html`<div className="no-print flex flex-wrap items-center gap-3 rounded-2xl border-2 border-dashed border-amber bg-warnbg px-4 py-3 text-[14px] text-warn"><span className="flex-1 font-medium">${t.sampleNote}</span><${Btn} small i="Trash2" onClick=${removeSamples}>${t.removeSamples}<//></div>`}
+
+    <section className="rounded-2xl border border-line bg-card p-4 print-card">
+      <h2 className="text-[22px] font-bold leading-tight">${t.rptTitle}</h2>
+      <p className="text-[15px] text-mute">${niceDate(date)}</p>
+      <div className="mt-3 flex items-baseline gap-3"><span className="text-[40px] font-bold leading-none">${latest.length}<span className="text-[22px] text-mute">/${expected.length||latest.length}</span></span><span className="text-[15px] font-semibold text-mute">${t.reported(latest.length,expected.length||latest.length)}</span></div>
+      ${expected.length>0&&html`<div className="mt-3 flex h-3 overflow-hidden rounded-full bg-soft"><div className="bg-ok" style=${{width:latest.length/Math.max(1,expected.length)*100+'%'}}></div></div>`}
+      ${missing.length>0&&html`<div className="mt-3 flex flex-wrap items-center gap-1.5"><span className="text-[14px] font-semibold text-warn">${t.missing}:</span>${missing.map(m=>html`<span key=${m} className="rounded-full bg-warnbg px-2.5 py-0.5 text-[13px] font-semibold text-warn">${m}</span>`)}</div>`}
+      <div className="no-print mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <${Btn} tone="wa" i="Copy" onClick=${copyAll} disabled=${!latest.length}>${t.copyAll}<//>
+        <${Btn} tone="primary" i="FileSpreadsheet" onClick=${exportCsv} disabled=${!latest.length}>${t.exportCsv}<//>
+        <${Btn} tone="navy" i="Printer" onClick=${()=>window.print()} disabled=${!latest.length}>${t.print}<//>
+      </div>
+    </section>
+
+    ${latest.length===0?html`<div className="rounded-2xl border-2 border-dashed border-line px-4 py-12 text-center text-mute">${loading?'…':t.none}</div>`
+    :html`<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">${latest.map(r=>{const tot=(r.entries||[]).reduce((a,e)=>a+span(e),0);return html`<article key=${r.id} className="print-card rounded-2xl border border-line bg-card p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div><h3 className="text-[18px] font-bold">${r.rig}</h3><p className="text-[15px] font-semibold" dir="ltr">${r.location}${r.operation?` (${r.operation})`:''}</p></div>
+        <div className="flex items-center gap-1.5">${r.sample&&html`<span className="rounded-full border border-line px-2 text-[12px] text-mute">${t.sample}</span>`}
+          <button type="button" onClick=${()=>setDel(r)} className="no-print grid h-10 w-10 place-items-center rounded-lg border border-line text-bad" aria-label=${t.del}><${Ic} n="Trash2" s=${17}/></button></div>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5 text-[13px] font-semibold">
+        <span className=${'rounded-full px-2.5 py-0.5 '+(Number(r.h2s)>0?'bg-badbg text-bad':'bg-okbg text-ok')}>H2S ${Number(r.h2s||0).toFixed(1)} PPM</span>
+        <span className=${'rounded-full px-2.5 py-0.5 '+(r.water_line==='available'?'bg-okbg text-ok':'bg-badbg text-bad')}>${t.water}: ${r.water_line==='available'?t.wa:t.wn}</span>
+        <span className="rounded-full bg-infobg px-2.5 py-0.5 text-info">${hrs(tot)} h</span>
+      </div>
+      ${(r.aramco_sup||r.aramco_id)&&html`<p className="mt-2 text-[14px]"><span className="text-mute">${t.sup}: </span><b dir="auto">${r.aramco_sup}</b>${r.aramco_id?` · ID ${r.aramco_id}`:''}</p>`}
+      <ol className="mt-3 space-y-1.5 border-s-2 border-line ps-3">${(r.entries||[]).map((e,i)=>html`<li key=${i} className="text-[14px]"><b className="tabular-nums">${fmtT(e.from)}–${fmtT(e.to)}</b> <span dir="auto">${e.activity}</span></li>`)}</ol>
+      ${r.remarks&&html`<p className="mt-3 rounded-xl bg-warnbg px-3 py-2 text-[14px] text-warn" dir="auto">${r.remarks}</p>`}
+      <p className="mt-3 text-[13px] text-mute">${t.by}: <span dir="auto">${r.reported_by}</span> · ${t.sentAt} ${new Date(r.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}${r.versions>1?` · ${t.corrected(r.versions-1)}`:''}</p>
+    </article>`})}</div>`}
+
+    ${del&&html`<div className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 sm:items-center" onClick=${e=>{if(e.target===e.currentTarget)setDel(null)}}>
+      <div className="w-full rounded-t-2xl bg-card p-4 sm:max-w-sm sm:rounded-2xl"><p className="text-[17px] font-bold">${t.delQ}</p><p className="mt-1 text-mute">${del.rig} · ${niceDate(del.report_date)}</p>
+        <div className="mt-4 grid grid-cols-2 gap-2"><${Btn} onClick=${()=>setDel(null)}>✕<//><${Btn} tone="danger" i="Trash2" onClick=${doDel}>${t.del}<//></div></div></div>`}
+  </div>`;
+}
+
+function App(){
+  const [lang,setLang]=useState(()=>ls.get('rdr-lang','en'));const t=T[lang];
+  const [tab,setTab]=useState(()=>location.hash==='#combined'?'all':'new');
+  const [session,setSession]=useState(null);
+  const [toastS,setToastS]=useState(null);const tm=useRef(null);
+  const toast=useCallback((msg,tone)=>{setToastS({msg,tone,k:Date.now()});clearTimeout(tm.current);tm.current=setTimeout(()=>setToastS(null),3600)},[]);
+  useEffect(()=>{sb.auth.getSession().then(({data})=>setSession(data&&data.session||null));const {data}=sb.auth.onAuthStateChange((_e,s)=>setSession(s||null));return ()=>data&&data.subscription&&data.subscription.unsubscribe()},[]);
+  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.title=t.app;ls.set('rdr-lang',lang)},[lang]);
+  useEffect(()=>{const f=()=>setTab(location.hash==='#combined'?'all':'new');window.addEventListener('hashchange',f);return ()=>window.removeEventListener('hashchange',f)},[]);
+  const go=k=>{setTab(k);try{history.replaceState(null,'',k==='all'?'#combined':'#report')}catch(e){}window.scrollTo({top:0})};
+  return html`<div className="min-h-[100dvh]">
+    <header className="sticky top-0 z-30 bg-navy text-white shadow-lg">
+      <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber text-[#1a1100]"><${Ic} n="ClipboardList" s=${22}/></div>
+        <h1 className="min-w-0 flex-1 truncate text-[17px] font-bold">${t.app}</h1>
+        <div className="flex shrink-0 overflow-hidden rounded-xl border-2 border-white/25">
+          <button type="button" onClick=${()=>setLang('en')} className=${'min-h-[40px] px-3 text-[14px] font-bold '+(lang==='en'?'bg-white text-navy':'text-white')}>EN</button>
+          <button type="button" onClick=${()=>setLang('ar')} className=${'min-h-[40px] px-3 text-[14px] font-bold '+(lang==='ar'?'bg-white text-navy':'text-white')}>العربية</button>
+        </div>
+      </div>
+      <nav className="mx-auto grid max-w-5xl grid-cols-2 gap-1 px-4 pb-2">
+        ${[['new','FilePlus2',t.tabNew],['all','LayoutList',t.tabAll]].map(([k,i,l])=>html`<button key=${k} type="button" onClick=${()=>go(k)}
+          className=${'flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-[15px] font-semibold '+(tab===k?'bg-white/15 shadow-[inset_0_-3px_0_var(--amber)]':'text-white/70')}><${Ic} n=${i} s=${18}/>${l}</button>`)}
+      </nav>
+    </header>
+    ${tab==='new'?html`<main className="mx-auto max-w-xl sm:my-5 sm:overflow-hidden sm:rounded-2xl sm:border sm:border-line bg-card"><${ReportForm} key="f" t=${t} toast=${toast}/></main>`
+      :!session?html`<main><${Login} t=${t}/></main>`
+      :html`<main><${Combined} t=${t} toast=${toast} onSignOut=${async()=>{await sb.auth.signOut();setSession(null);go('new')}}/></main>`}
+    ${toastS&&html`<div key=${toastS.k} role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
+      <div className=${'max-w-md rounded-xl px-4 py-3 text-[15px] font-semibold text-white shadow-2xl '+(toastS.tone==='bad'?'bg-bad':'bg-navy')}>${toastS.msg}</div></div>`}
+  </div>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+}
+}
+</script>
+</body>
+</html>
